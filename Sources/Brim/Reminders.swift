@@ -57,7 +57,14 @@ func parseReminderInput(_ text: String, now: Date = Date(), calendar: Calendar =
         due.hour = hour
         due.minute = minute
         title = ns.replacingCharacters(in: match.range, with: " ")
-        if title.range(of: #"\b(tomorrow|besok)\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
+        // "lusa" is the day after tomorrow. Check it before "besok" so the
+        // longer Indonesian phrase is not left behind.
+        if title.range(of: #"\blusa\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
+           let later = calendar.date(byAdding: .day, value: 2, to: now) {
+            let day = calendar.dateComponents([.year, .month, .day], from: later)
+            due.year = day.year; due.month = day.month; due.day = day.day
+            title = title.replacingOccurrences(of: #"\blusa\b"#, with: " ", options: [.regularExpression, .caseInsensitive])
+        } else if title.range(of: #"\b(tomorrow|besok)\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
            let next = calendar.date(byAdding: .day, value: 1, to: now) {
             let day = calendar.dateComponents([.year, .month, .day], from: next)
             due.year = day.year; due.month = day.month; due.day = day.day

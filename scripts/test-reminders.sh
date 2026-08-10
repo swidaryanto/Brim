@@ -99,5 +99,13 @@ assert(pukulCase.title == "Standup" && pukulCase.due.hour == 9 && pukulCase.due.
 let pukulBesok = parsed("Standup besok pukul 09.15")
 assert(pukulBesok.title == "Standup" && pukulBesok.due.hour == 9 && pukulBesok.due.minute == 15 && pukulBesok.due.day == 19, "\(pukulBesok)")
 print("Passed: pukul is dropped with the reminder time")
+
+// "lusa" is the day after tomorrow. It used to stay in the title and
+// keep the due date on today.
+let lusa = parsed("Standup lusa 09.15")
+assert(lusa.title == "Standup" && lusa.due.hour == 9 && lusa.due.minute == 15 && lusa.due.day == 20, "\(lusa)")
+let lusaCase = parsed("Call LUSA at 16:00")
+assert(lusaCase.title == "Call" && lusaCase.due.hour == 16 && lusaCase.due.day == 20, "\(lusaCase)")
+print("Passed: lusa moves a reminder to the day after tomorrow")
 SWIFT
 swift "$test_file"

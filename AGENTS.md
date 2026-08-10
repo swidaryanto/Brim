@@ -60,6 +60,7 @@ Keep the newest entries first. Record durable decisions above and keep this log 
 
 | Date | Change and rationale | Verification and follow-up |
 | --- | --- | --- |
+| 2026-12-23 | Reminder quick-add now treats "lusa" as the day after tomorrow. "Standup lusa 09.15" previously stayed on today and kept "lusa" in the title. | `scripts/test-reminders.sh` covers lusa with a clock time. |
 | 2026-12-23 | Reminder quick-add now drops "pukul" with the clock time. "Call pukul 14.30" previously kept "pukul" in the title. | `scripts/test-reminders.sh` covers pukul, including tomorrow. |
 | 2026-12-23 | Music and voice clocks now show "0:00" for a negative duration. A backward clock step previously printed "0:-1". | `scripts/test-time.sh` covers negative fractions, seconds and minutes. |
 | 2026-12-23 | Todoist sort now uses the same calendar as the overdue check. All-day "today" was treated as overdue when the process time zone was behind the due date's zone, which also broke `scripts/test-todoist.sh` on Linux. | `scripts/test-todoist.sh` sorts with the Jakarta calendar and checks the UTC mismatch. |
