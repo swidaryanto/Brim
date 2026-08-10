@@ -60,6 +60,7 @@ Keep the newest entries first. Record durable decisions above and keep this log 
 
 | Date | Change and rationale | Verification and follow-up |
 | --- | --- | --- |
+| 2026-12-23 | Todoist sort now uses the same calendar as the overdue check. All-day "today" was treated as overdue when the process time zone was behind the due date's zone, which also broke `scripts/test-todoist.sh` on Linux. | `scripts/test-todoist.sh` sorts with the Jakarta calendar and checks the UTC mismatch. |
 | 2026-12-23 | Lyric title cleanup now splits "Artist – Song" and "Artist — Song" the same way as "Artist - Song". An en dash or em dash previously left the artist in the LRCLIB search title. | `scripts/test-lyrics.sh` covers both dashes and an empty artist fallback. |
 | 2026-12-23 | Reminder quick-add now treats "9:30 pm", "9:30pm" and "2pm" as 12-hour times. Those phrases previously kept am/pm in the title and stored 9:30 pm as 09:30. | `scripts/test-reminders.sh` covers pm, am, noon, midnight and a bare hour. |
 | 2026-12-23 | Compact token counts now promote to the next suffix when rounding reaches 1,000 of the current unit. 999,950 previously showed as "1,000K" instead of "1M". | `scripts/test-insights.sh` covers the K, M and B boundaries. |
