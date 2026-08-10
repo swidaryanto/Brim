@@ -98,6 +98,8 @@ final class NowPlaying: ObservableObject {
 }
 
 func timeText(_ seconds: Double) -> String {
-    let total = Int(seconds.rounded(.down))
+    // A clock that steps backward, or a remaining time just below zero,
+    // must not print "0:-1". Floor at the start of the track.
+    let total = max(0, Int(seconds.rounded(.down)))
     return String(format: "%d:%02d", total / 60, total % 60)
 }
