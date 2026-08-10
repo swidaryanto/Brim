@@ -89,5 +89,15 @@ assert(twentyFour.title == "Call" && twentyFour.due.hour == 14 && twentyFour.due
 let countedPm = parsed("Buy 100 pm")
 assert(countedPm.title == "Buy 100 pm" && countedPm.due.hour == nil, "a count is still not a time: \(countedPm)")
 print("Passed: reminder times honor am and pm")
+
+// "pukul" is the Indonesian clock word. It used to stay in the title
+// after the time was parsed.
+let pukul = parsed("Call pukul 14.30")
+assert(pukul.title == "Call" && pukul.due.hour == 14 && pukul.due.minute == 30, "\(pukul)")
+let pukulCase = parsed("Standup PUKUL 09.15")
+assert(pukulCase.title == "Standup" && pukulCase.due.hour == 9 && pukulCase.due.minute == 15, "\(pukulCase)")
+let pukulBesok = parsed("Standup besok pukul 09.15")
+assert(pukulBesok.title == "Standup" && pukulBesok.due.hour == 9 && pukulBesok.due.minute == 15 && pukulBesok.due.day == 19, "\(pukulBesok)")
+print("Passed: pukul is dropped with the reminder time")
 SWIFT
 swift "$test_file"
