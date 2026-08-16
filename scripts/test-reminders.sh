@@ -116,5 +116,20 @@ assert(tomorrowOnly.title == "Ship" && tomorrowOnly.due.hour == nil && tomorrowO
 let lusaOnly = parsed("Call bank lusa")
 assert(lusaOnly.title == "Call bank" && lusaOnly.due.hour == nil && lusaOnly.due.day == 20, "\(lusaOnly)")
 print("Passed: tomorrow, besok and lusa move the day without a clock time")
+
+// A bare hour used to stay in the title unless it had minutes or am/pm.
+let jamHour = parsed("Meeting jam 8")
+assert(jamHour.title == "Meeting" && jamHour.due.hour == 8 && jamHour.due.minute == 0, "\(jamHour)")
+let pukulHour = parsed("Call pukul 9.")
+assert(pukulHour.title == "Call" && pukulHour.due.hour == 9 && pukulHour.due.minute == 0, "\(pukulHour)")
+let atHour = parsed("Standup at 14")
+assert(atHour.title == "Standup" && atHour.due.hour == 14 && atHour.due.minute == 0, "\(atHour)")
+let atNine = parsed("Look at 9 issues")
+assert(atNine.title == "Look at 9 issues" && atNine.due.hour == nil, "a count after at is still not a time: \(atNine)")
+let bareEight = parsed("Wake 8")
+assert(bareEight.title == "Wake 8" && bareEight.due.hour == nil, "\(bareEight)")
+let jamBesok = parsed("Standup besok jam 8")
+assert(jamBesok.title == "Standup" && jamBesok.due.hour == 8 && jamBesok.due.day == 19, "\(jamBesok)")
+print("Passed: jam, pukul and at read a trailing hour with no minutes")
 SWIFT
 swift "$test_file"

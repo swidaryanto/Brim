@@ -60,6 +60,7 @@ Keep the newest entries first. Record durable decisions above and keep this log 
 
 | Date | Change and rationale | Verification and follow-up |
 | --- | --- | --- |
+| 2026-12-23 | Reminder quick-add now reads a trailing "jam 8", "pukul 9" or "at 14" as an on-the-hour time. Those phrases previously stayed in the title. | `scripts/test-reminders.sh` covers the hour form and keeps "Look at 9 issues" as a title. |
 | 2026-12-23 | Reminder date words now apply without a clock time. "Standup besok" previously stayed on today and kept "besok" in the title. | `scripts/test-reminders.sh` covers tomorrow, besok and lusa with no time. |
 | 2026-12-23 | Reminder quick-add now treats "lusa" as the day after tomorrow. "Standup lusa 09.15" previously stayed on today and kept "lusa" in the title. | `scripts/test-reminders.sh` covers lusa with a clock time. |
 | 2026-12-23 | Reminder quick-add now drops "pukul" with the clock time. "Call pukul 14.30" previously kept "pukul" in the title. | `scripts/test-reminders.sh` covers pukul, including tomorrow. |

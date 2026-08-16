@@ -25,7 +25,9 @@ func taskLog(_ message: String) {
 // the title instead of becoming 1:00 or 1:23. Trailing sentence punctuation
 // after the time is ignored, so "Call bank 14.30." still sets 14:30.
 // "at", "jam" and "pukul" before the time are dropped with it, so
-// "Call pukul 14.30" keeps the title "Call".
+// "Call pukul 14.30" keeps the title "Call". An hour with no minutes
+// counts only after those words and only at the end: "jam 8" is 08:00,
+// while "Look at 9 issues" stays a title.
 // "9:30 pm", "9:30pm" and "2pm" are 12-hour times: 9:30 pm is 21:30, and
 // 12:00 am is midnight. A 24-hour time keeps its hour if am or pm follows.
 func parseReminderInput(_ text: String, now: Date = Date(), calendar: Calendar = .current) -> (title: String, due: DateComponents) {
@@ -57,6 +59,11 @@ func parseReminderInput(_ text: String, now: Date = Date(), calendar: Calendar =
         }
         due.hour = hour
         due.minute = minute
+        title = ns.replacingCharacters(in: match.range, with: " ")
+    } else if let hourRegex = try? NSRegularExpression(pattern: #"(?:^|\s)(?:at|jam|pukul)\s+([01]?\d|2[0-3])[.,;:!?]*$"#, options: [.caseInsensitive]),
+              let match = hourRegex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) {
+        due.hour = Int(ns.substring(with: match.range(at: 1))) ?? 0
+        due.minute = 0
         title = ns.replacingCharacters(in: match.range, with: " ")
     } else {
         // "tomorrow 10am", "2pm", "next monday at 9". NSDataDetector is Apple-only.
