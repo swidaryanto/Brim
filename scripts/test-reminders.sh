@@ -107,5 +107,14 @@ assert(lusa.title == "Standup" && lusa.due.hour == 9 && lusa.due.minute == 15 &&
 let lusaCase = parsed("Call LUSA at 16:00")
 assert(lusaCase.title == "Call" && lusaCase.due.hour == 16 && lusaCase.due.day == 20, "\(lusaCase)")
 print("Passed: lusa moves a reminder to the day after tomorrow")
+
+// Date words used to apply only when a clock time was also typed.
+let tonightless = parsed("Standup besok")
+assert(tonightless.title == "Standup" && tonightless.due.hour == nil && tonightless.due.day == 19, "\(tonightless)")
+let tomorrowOnly = parsed("Ship tomorrow")
+assert(tomorrowOnly.title == "Ship" && tomorrowOnly.due.hour == nil && tomorrowOnly.due.day == 19, "\(tomorrowOnly)")
+let lusaOnly = parsed("Call bank lusa")
+assert(lusaOnly.title == "Call bank" && lusaOnly.due.hour == nil && lusaOnly.due.day == 20, "\(lusaOnly)")
+print("Passed: tomorrow, besok and lusa move the day without a clock time")
 SWIFT
 swift "$test_file"

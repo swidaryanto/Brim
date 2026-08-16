@@ -60,6 +60,7 @@ Keep the newest entries first. Record durable decisions above and keep this log 
 
 | Date | Change and rationale | Verification and follow-up |
 | --- | --- | --- |
+| 2026-12-23 | Reminder date words now apply without a clock time. "Standup besok" previously stayed on today and kept "besok" in the title. | `scripts/test-reminders.sh` covers tomorrow, besok and lusa with no time. |
 | 2026-12-23 | Reminder quick-add now treats "lusa" as the day after tomorrow. "Standup lusa 09.15" previously stayed on today and kept "lusa" in the title. | `scripts/test-reminders.sh` covers lusa with a clock time. |
 | 2026-12-23 | Reminder quick-add now drops "pukul" with the clock time. "Call pukul 14.30" previously kept "pukul" in the title. | `scripts/test-reminders.sh` covers pukul, including tomorrow. |
 | 2026-12-23 | Music and voice clocks now show "0:00" for a negative duration. A backward clock step previously printed "0:-1". | `scripts/test-time.sh` covers negative fractions, seconds and minutes. |

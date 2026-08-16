@@ -18,7 +18,8 @@ func taskLog(_ message: String) {
 
 // Reads a time or date out of what was typed: "Call bank 14.30",
 // "Gym 1930", "Standup tomorrow 10am". Returns the title without it and
-// the due date; with no time it is just today (no alert).
+// the due date. "tomorrow", "besok" and "lusa" move the day even when no
+// clock time is typed; with no time there is still no alert.
 // A clock time needs a separator ("14.30", "9:05", "jam 8.30") or exactly
 // four digits ("1930"). A bare number such as "100" or "PR 123" stays in
 // the title instead of becoming 1:00 or 1:23. Trailing sentence punctuation
@@ -57,19 +58,6 @@ func parseReminderInput(_ text: String, now: Date = Date(), calendar: Calendar =
         due.hour = hour
         due.minute = minute
         title = ns.replacingCharacters(in: match.range, with: " ")
-        // "lusa" is the day after tomorrow. Check it before "besok" so the
-        // longer Indonesian phrase is not left behind.
-        if title.range(of: #"\blusa\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
-           let later = calendar.date(byAdding: .day, value: 2, to: now) {
-            let day = calendar.dateComponents([.year, .month, .day], from: later)
-            due.year = day.year; due.month = day.month; due.day = day.day
-            title = title.replacingOccurrences(of: #"\blusa\b"#, with: " ", options: [.regularExpression, .caseInsensitive])
-        } else if title.range(of: #"\b(tomorrow|besok)\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
-           let next = calendar.date(byAdding: .day, value: 1, to: now) {
-            let day = calendar.dateComponents([.year, .month, .day], from: next)
-            due.year = day.year; due.month = day.month; due.day = day.day
-            title = title.replacingOccurrences(of: #"\b(tomorrow|besok)\b"#, with: " ", options: [.regularExpression, .caseInsensitive])
-        }
     } else {
         // "tomorrow 10am", "2pm", "next monday at 9". NSDataDetector is Apple-only.
         #if canImport(Darwin)
@@ -79,6 +67,19 @@ func parseReminderInput(_ text: String, now: Date = Date(), calendar: Calendar =
             title = ns.replacingCharacters(in: match.range, with: " ")
         }
         #endif
+    }
+    // Date words used to apply only when a clock time was also present, so
+    // "Standup besok" stayed on today and kept "besok" in the title.
+    if title.range(of: #"\blusa\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
+       let later = calendar.date(byAdding: .day, value: 2, to: now) {
+        let day = calendar.dateComponents([.year, .month, .day], from: later)
+        due.year = day.year; due.month = day.month; due.day = day.day
+        title = title.replacingOccurrences(of: #"\blusa\b"#, with: " ", options: [.regularExpression, .caseInsensitive])
+    } else if title.range(of: #"\b(tomorrow|besok)\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
+       let next = calendar.date(byAdding: .day, value: 1, to: now) {
+        let day = calendar.dateComponents([.year, .month, .day], from: next)
+        due.year = day.year; due.month = day.month; due.day = day.day
+        title = title.replacingOccurrences(of: #"\b(tomorrow|besok)\b"#, with: " ", options: [.regularExpression, .caseInsensitive])
     }
     title = title.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
     return (title.isEmpty ? text : title, due)
