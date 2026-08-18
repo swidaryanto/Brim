@@ -60,6 +60,7 @@ Keep the newest entries first. Record durable decisions above and keep this log 
 
 | Date | Change and rationale | Verification and follow-up |
 | --- | --- | --- |
+| 2026-12-23 | Codex tests now cover a weekly-only window, an unknown plan name, and an extra limit with no name. Those payloads already parsed, but the dedicated Codex tests did not check them. | `scripts/test-codex.sh` covers the fallbacks. |
 | 2026-12-23 | Neon quota tests now cover the Gemini 3 fallback buckets. pickBucket already preferred gemini-3.1-pro, then any gemini-3 model, after gemini-4. | `scripts/test-gemini.sh` covers that order. |
 | 2026-12-23 | Lyric title cleanup now keeps the original text when the song part is empty. "Artist - " previously became an empty LRCLIB search. | `scripts/test-lyrics.sh` covers a trailing hyphen and en dash. |
 | 2026-12-23 | Compact token counts now promote to "T" at a trillion. 1,000,000,000,000 previously showed as "1,000B". | `scripts/test-insights.sh` covers the B-to-T boundary. |
