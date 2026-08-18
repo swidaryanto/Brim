@@ -29,5 +29,14 @@ assert(QuickCleaner.clean("eh") == "")
 assert(QuickCleaner.clean("hello , world") == "Hello, world")
 assert(QuickCleaner.clean("check the bios") == "Check the bios", QuickCleaner.clean("check the bios"))
 print("Passed: dictated macOS, iOS and iPhone keep their spelling")
+
+assert(QuickCleaner.clean("anu open todoist") == "Open Todoist", QuickCleaner.clean("anu open todoist"))
+assert(QuickCleaner.clean("hmm to do ist") == "Todoist", QuickCleaner.clean("hmm to do ist"))
+assert(QuickCleaner.clean("open fig ma") == "Open Figma", QuickCleaner.clean("open fig ma"))
+assert(QuickCleaner.clean("cloud code") == "Claude Code", QuickCleaner.clean("cloud code"))
+assert(QuickCleaner.clean("mac book") == "MacBook", QuickCleaner.clean("mac book"))
+assert(QuickCleaner.clean("dari mac") == "Dari Mac", QuickCleaner.clean("dari mac"))
+assert(QuickCleaner.clean("whisper flow") == "Wispr Flow")
+print("Passed: dictated product names and Indonesian fillers are cleaned")
 SWIFT
 swift "$test_file"
