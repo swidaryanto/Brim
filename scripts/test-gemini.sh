@@ -61,6 +61,25 @@ assert(GeminiUsage.pickBucket([]) == nil)
 assert(GeminiUsage.pickBucket([["remainingFraction": 0.5]]) == nil)
 print("Passed: Neon bucket prefers the known ids, then any neon, then gemini-4")
 
+// Older Gemini 3 buckets are the last fallback, after gemini-4. 3.1 Pro
+// wins over another gemini-3 model when both are present.
+assert(GeminiUsage.pickBucket([
+    ["modelId": "gemini-2.5-pro"],
+    ["modelId": "gemini-3-flash"],
+    ["modelId": "gemini-3.1-pro"],
+])?["modelId"] as? String == "gemini-3.1-pro")
+assert(GeminiUsage.pickBucket([
+    ["modelId": "gemini-2.5-pro"],
+    ["modelId": "gemini-3-flash"],
+])?["modelId"] as? String == "gemini-3-flash")
+assert(GeminiUsage.pickBucket([
+    ["modelId": "gemini-3.1-pro-high"],
+    ["modelId": "gemini-4-flash"],
+])?["modelId"] as? String == "gemini-4-flash", "gemini-4 still beats Gemini 3")
+let gemini3 = usage(["buckets": [bucket("gemini-3.1-pro", fraction: 0.4, reset: "2026-12-04T01:20:00Z")]])!
+assert(gemini3.modelId == "gemini-3.1-pro" && gemini3.window.remaining == 40 && gemini3.window.seconds == 604800)
+print("Passed: Gemini 3 buckets are the last fallback after gemini-4")
+
 let full = usage(["buckets": [bucket("gemini-4-neon", fraction: 1)]])!
 assert(full.window.used == 0 && full.window.remaining == 100 && full.plan == "Gemini" && full.modelId == "gemini-4-neon")
 let emptyPlan = usage(["brimPlan": "", "buckets": [bucket("gemini-4-neon", fraction: 0.5)]])!

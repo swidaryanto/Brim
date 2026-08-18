@@ -60,6 +60,7 @@ Keep the newest entries first. Record durable decisions above and keep this log 
 
 | Date | Change and rationale | Verification and follow-up |
 | --- | --- | --- |
+| 2026-12-23 | Neon quota tests now cover the Gemini 3 fallback buckets. pickBucket already preferred gemini-3.1-pro, then any gemini-3 model, after gemini-4. | `scripts/test-gemini.sh` covers that order. |
 | 2026-12-23 | Lyric title cleanup now keeps the original text when the song part is empty. "Artist - " previously became an empty LRCLIB search. | `scripts/test-lyrics.sh` covers a trailing hyphen and en dash. |
 | 2026-12-23 | Compact token counts now promote to "T" at a trillion. 1,000,000,000,000 previously showed as "1,000B". | `scripts/test-insights.sh` covers the B-to-T boundary. |
 | 2026-12-23 | Reminder quick-add now reads a trailing "jam 8", "pukul 9" or "at 14" as an on-the-hour time. Those phrases previously stayed in the title. | `scripts/test-reminders.sh` covers the hour form and keeps "Look at 9 issues" as a title. |
