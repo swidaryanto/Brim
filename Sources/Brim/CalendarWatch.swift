@@ -324,7 +324,7 @@ final class CalendarWatch: ObservableObject {
             guard let url = URL(string: raw) else { continue }
             urls.append(url)
         }
-        if preferMeet, let meet = urls.first(where: { $0.host?.contains("meet.google") == true }) { return meet }
+        if preferMeet, let meet = urls.first(where: { $0.host?.localizedCaseInsensitiveContains("meet.google") == true }) { return meet }
         return urls.first
     }
 

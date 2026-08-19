@@ -33,6 +33,9 @@ assert(CalendarWatch.urlInText("https://zoom.us/j/123?pwd=ab.cd", preferMeet: fa
 let wrappedMeet = "Zoom https://zoom.us/j/123. Meet (https://meet.google.com/abc-defg-hij)."
 assert(CalendarWatch.urlInText(wrappedMeet, preferMeet: true)?.absoluteString == "https://meet.google.com/abc-defg-hij")
 assert(CalendarWatch.urlInText(wrappedMeet, preferMeet: false)?.absoluteString == "https://zoom.us/j/123")
+// Host names keep the casing from the note. Meet still wins over Zoom.
+let mixedMeet = "Zoom https://zoom.us/j/123 then https://Meet.Google.com/abc-defg-hij"
+assert(CalendarWatch.urlInText(mixedMeet, preferMeet: true)?.absoluteString == "https://Meet.Google.com/abc-defg-hij", CalendarWatch.urlInText(mixedMeet, preferMeet: true)?.absoluteString ?? "nil")
 
 assert(CalendarWatch.shortHost(URL(string: "https://www.zoom.us/j/1")) == "zoom.us")
 assert(CalendarWatch.shortHost(URL(string: "https://meet.google.com/abc")) == "meet.google.com")
