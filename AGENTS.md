@@ -60,6 +60,7 @@ Keep the newest entries first. Record durable decisions above and keep this log 
 
 | Date | Change and rationale | Verification and follow-up |
 | --- | --- | --- |
+| 2026-12-23 | Voice cleanup now keeps "Wispr Flow" when the recognizer already heard "wispr flow". The first word was capitalized and "flow" stayed lowercase. | `scripts/test-voice.sh` covers "wispr flow" and "open wispr flow". |
 | 2026-12-23 | README Development now lists the reset, windows, Todoist, send, lyric-split, time, Whisper idle, Touch Bar and battery test scripts that already existed. | The Development block matches `scripts/test-*.sh`. |
 | 2026-12-23 | Voice cleanup tests now cover Todoist, Figma, Claude Code, MacBook and the Indonesian filler "anu". Those replacements already ran, but `scripts/test-voice.sh` only checked OS names. | `scripts/test-voice.sh` covers the product-name fixes. |
 | 2026-12-23 | Codex tests now cover a weekly-only window, an unknown plan name, and an extra limit with no name. Those payloads already parsed, but the dedicated Codex tests did not check them. | `scripts/test-codex.sh` covers the fallbacks. |
