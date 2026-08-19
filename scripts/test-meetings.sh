@@ -36,6 +36,9 @@ assert(CalendarWatch.urlInText(wrappedMeet, preferMeet: false)?.absoluteString =
 // Host names keep the casing from the note. Meet still wins over Zoom.
 let mixedMeet = "Zoom https://zoom.us/j/123 then https://Meet.Google.com/abc-defg-hij"
 assert(CalendarWatch.urlInText(mixedMeet, preferMeet: true)?.absoluteString == "https://Meet.Google.com/abc-defg-hij", CalendarWatch.urlInText(mixedMeet, preferMeet: true)?.absoluteString ?? "nil")
+// Notes sometimes shout the scheme. The Join button still needs the URL.
+assert(CalendarWatch.urlInText("Join HTTPS://zoom.us/j/123", preferMeet: false)?.absoluteString == "HTTPS://zoom.us/j/123")
+assert(CalendarWatch.urlInText("HTTPS://MEET.GOOGLE.COM/abc-defg-hij", preferMeet: true)?.host?.localizedCaseInsensitiveContains("meet.google") == true)
 
 assert(CalendarWatch.shortHost(URL(string: "https://www.zoom.us/j/1")) == "zoom.us")
 assert(CalendarWatch.shortHost(URL(string: "https://meet.google.com/abc")) == "meet.google.com")

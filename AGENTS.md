@@ -60,6 +60,7 @@ Keep the newest entries first. Record durable decisions above and keep this log 
 
 | Date | Change and rationale | Verification and follow-up |
 | --- | --- | --- |
+| 2026-12-23 | Meeting notes now recognize an uppercase "HTTPS://" join link. The URL pattern was case-sensitive, so those notes had no Join button. | `scripts/test-meetings.sh` covers HTTPS Zoom and Meet links. |
 | 2026-12-23 | Meeting Join now prefers a Google Meet link even when the host is written "Meet.Google.com". The host check was case-sensitive, so Zoom won. | `scripts/test-meetings.sh` covers a mixed-case Meet host beside a Zoom link. |
 | 2026-12-23 | Voice cleanup now keeps "Wispr Flow" when the recognizer already heard "wispr flow". The first word was capitalized and "flow" stayed lowercase. | `scripts/test-voice.sh` covers "wispr flow" and "open wispr flow". |
 | 2026-12-23 | README Development now lists the reset, windows, Todoist, send, lyric-split, time, Whisper idle, Touch Bar and battery test scripts that already existed. | The Development block matches `scripts/test-*.sh`. |
