@@ -44,6 +44,8 @@ assert(Lyrics.clean("Artist - Gold (24k)") == "Gold (24k)", Lyrics.clean("Artist
 assert(Lyrics.clean("Track (384kbps)") == "Track (384kbps)", Lyrics.clean("Track (384kbps)"))
 assert(Lyrics.clean("Song (Oliver Remix)") == "Song (Oliver Remix)", Lyrics.clean("Song (Oliver Remix)"))
 assert(Lyrics.cleanArtist("Hindia - Topic", title: "ignored") == "Hindia")
+assert(Lyrics.cleanArtist("Hindia – Topic", title: "ignored") == "Hindia", Lyrics.cleanArtist("Hindia – Topic", title: "ignored"))
+assert(Lyrics.cleanArtist("Hindia — Topic", title: "ignored") == "Hindia", Lyrics.cleanArtist("Hindia — Topic", title: "ignored"))
 assert(Lyrics.cleanArtist("ColdplayVEVO", title: "ignored") == "Coldplay")
 assert(Lyrics.cleanArtist("", title: "Hindia - Evaluasi (Official Video)") == "Hindia")
 // An en dash or em dash is the same artist/title split as " - ".

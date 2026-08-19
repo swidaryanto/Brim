@@ -72,7 +72,8 @@ final class Lyrics: ObservableObject {
         return cleaned.isEmpty ? title.trimmingCharacters(in: .whitespaces) : cleaned
     }
     static func cleanArtist(_ artist: String, title: String) -> String {
-        var name = artist.replacingOccurrences(of: #"\s*-\s*Topic$|VEVO$"#, with: "", options: [.regularExpression, .caseInsensitive])
+        // YouTube Topic channels use a hyphen, en dash or em dash before Topic.
+        var name = artist.replacingOccurrences(of: #"\s*[-–—]\s*Topic$|VEVO$"#, with: "", options: [.regularExpression, .caseInsensitive])
         if name.isEmpty, let dash = artistTitleSeparator(in: title) { name = String(title[..<dash.lowerBound]) }
         return name.trimmingCharacters(in: .whitespaces)
     }
