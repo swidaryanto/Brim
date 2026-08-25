@@ -60,6 +60,7 @@ Keep the newest entries first. Record durable decisions above and keep this log 
 
 | Date | Change and rationale | Verification and follow-up |
 | --- | --- | --- |
+| 2026-12-23 | Synced lyrics now read "[01:02:03.00]" hour stamps. Those lines were dropped, so a long track lost its later cues. | `scripts/test-lyrics.sh` covers hour stamps beside the usual mm:ss form. |
 | 2026-12-23 | Lyric artist cleanup now drops "– Topic" and "— Topic" the same way as "- Topic". An en dash or em dash previously stayed in the LRCLIB artist name. | `scripts/test-lyrics.sh` covers both Topic dashes. |
 | 2026-12-23 | Meeting notes now recognize an uppercase "HTTPS://" join link. The URL pattern was case-sensitive, so those notes had no Join button. | `scripts/test-meetings.sh` covers HTTPS Zoom and Meet links. |
 | 2026-12-23 | Meeting Join now prefers a Google Meet link even when the host is written "Meet.Google.com". The host check was case-sensitive, so Zoom won. | `scripts/test-meetings.sh` covers a mixed-case Meet host beside a Zoom link. |
