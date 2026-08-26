@@ -181,6 +181,7 @@ Lyrics depend on LRCLIB having the song; without synced lyrics the music tab sho
 ```sh
 swift build -c release   # with Command Line Tools on macOS 27, prefix SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk
 zsh scripts/test-parser.sh
+zsh scripts/test-quota.sh      # Claude dates, Grok CLI usage, and 429 backoff
 zsh scripts/test-gemini.sh     # Neon bucket choice and the 5-hour vs weekly window
 zsh scripts/test-codex.sh      # Codex plan names, windows, clamping and extra limits
 zsh scripts/test-windows.sh    # quota window labels, including "1 hour" and "1 minute"

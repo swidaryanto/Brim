@@ -36,7 +36,7 @@ Source files below live in [Sources/Brim](Sources/Brim). Test names expand to `s
 
 | Area | Start with | Tests |
 | --- | --- | --- |
-| App lifecycle, provider fetches, cache, quota panel, menu bar | `main.swift`, `Insights.swift` | parser, reset, windows, codex, gemini, insights, panel |
+| App lifecycle, provider fetches, cache, quota panel, menu bar | `main.swift`, `Insights.swift` | parser, quota, reset, windows, codex, gemini, insights, panel |
 | Touch Bar, shared dot animation, battery menu | `TouchBar.swift`, `SettingsView.swift`, `main.swift`, `UsageDots.swift`, `Power.swift`, `BatteryMenu.swift` | touchbar, battery, panel |
 | Voice shortcut, recording, cleanup, offline transcription | `VoiceIsland.swift`, `Voice.swift`, `Whisper.swift`, `WhisperServer.swift`, `VoiceDebug.swift`, `OfficeNetwork.swift` | voice, send, whisper, whisper-idle |
 | Music and synchronized lyrics | `NowPlaying.swift`, `NowPlayingViews.swift`, `Lyrics.swift`, `support/nowplaying/` at repo root | lyrics, lyric-split, time |
@@ -60,6 +60,7 @@ Keep the newest entries first. Record durable decisions above and keep this log 
 
 | Date | Change and rationale | Verification and follow-up |
 | --- | --- | --- |
+| 2026-12-23 | Added `scripts/test-quota.sh` for Claude dates, Grok CLI usage and 429 backoff. Those checks lived only in `scripts/test-parser.sh`, which needs AppKit and cannot run on Linux. | `scripts/test-quota.sh` covers fractional dates, CLI fallbacks and backoff. |
 | 2026-12-23 | Todoist tests now cover JSON task parsing, default priority, recurrence and leap days. `scripts/test-todoist.sh` had only checked due-date strings and sort order. | `scripts/test-todoist.sh` covers missing fields, defaults and 29 February. |
 | 2026-12-23 | Reminder tests now cover midnight and reject 24:00. "Call 00.00" already set 00:00, and "Call 24.00" already stayed in the title, but those edges were untested. | `scripts/test-reminders.sh` covers 00.00, 0000, 23.59 and 24:00. |
 | 2026-12-23 | Insights tests now cover an empty cwd and cache-token totals. Those lines already counted as Other and summed cache tokens, but `scripts/test-insights.sh` only checked a normal project line. | `scripts/test-insights.sh` covers empty cwd, cache tokens and a missing request id. |
@@ -71,19 +72,3 @@ Keep the newest entries first. Record durable decisions above and keep this log 
 | 2026-12-23 | Meeting notes now recognize an uppercase "HTTPS://" join link. The URL pattern was case-sensitive, so those notes had no Join button. | `scripts/test-meetings.sh` covers HTTPS Zoom and Meet links. |
 | 2026-12-23 | Meeting Join now prefers a Google Meet link even when the host is written "Meet.Google.com". The host check was case-sensitive, so Zoom won. | `scripts/test-meetings.sh` covers a mixed-case Meet host beside a Zoom link. |
 | 2026-12-23 | Voice cleanup now keeps "Wispr Flow" when the recognizer already heard "wispr flow". The first word was capitalized and "flow" stayed lowercase. | `scripts/test-voice.sh` covers "wispr flow" and "open wispr flow". |
-| 2026-12-23 | README Development now lists the reset, windows, Todoist, send, lyric-split, time, Whisper idle, Touch Bar and battery test scripts that already existed. | The Development block matches `scripts/test-*.sh`. |
-| 2026-12-23 | Voice cleanup tests now cover Todoist, Figma, Claude Code, MacBook and the Indonesian filler "anu". Those replacements already ran, but `scripts/test-voice.sh` only checked OS names. | `scripts/test-voice.sh` covers the product-name fixes. |
-| 2026-12-23 | Codex tests now cover a weekly-only window, an unknown plan name, and an extra limit with no name. Those payloads already parsed, but the dedicated Codex tests did not check them. | `scripts/test-codex.sh` covers the fallbacks. |
-| 2026-12-23 | Neon quota tests now cover the Gemini 3 fallback buckets. pickBucket already preferred gemini-3.1-pro, then any gemini-3 model, after gemini-4. | `scripts/test-gemini.sh` covers that order. |
-| 2026-12-23 | Lyric title cleanup now keeps the original text when the song part is empty. "Artist - " previously became an empty LRCLIB search. | `scripts/test-lyrics.sh` covers a trailing hyphen and en dash. |
-| 2026-12-23 | Compact token counts now promote to "T" at a trillion. 1,000,000,000,000 previously showed as "1,000B". | `scripts/test-insights.sh` covers the B-to-T boundary. |
-| 2026-12-23 | Reminder quick-add now reads a trailing "jam 8", "pukul 9" or "at 14" as an on-the-hour time. Those phrases previously stayed in the title. | `scripts/test-reminders.sh` covers the hour form and keeps "Look at 9 issues" as a title. |
-| 2026-12-23 | Reminder date words now apply without a clock time. "Standup besok" previously stayed on today and kept "besok" in the title. | `scripts/test-reminders.sh` covers tomorrow, besok and lusa with no time. |
-| 2026-12-23 | Reminder quick-add now treats "lusa" as the day after tomorrow. "Standup lusa 09.15" previously stayed on today and kept "lusa" in the title. | `scripts/test-reminders.sh` covers lusa with a clock time. |
-| 2026-12-23 | Reminder quick-add now drops "pukul" with the clock time. "Call pukul 14.30" previously kept "pukul" in the title. | `scripts/test-reminders.sh` covers pukul, including tomorrow. |
-| 2026-12-23 | Music and voice clocks now show "0:00" for a negative duration. A backward clock step previously printed "0:-1". | `scripts/test-time.sh` covers negative fractions, seconds and minutes. |
-| 2026-12-23 | Todoist sort now uses the same calendar as the overdue check. All-day "today" was treated as overdue when the process time zone was behind the due date's zone, which also broke `scripts/test-todoist.sh` on Linux. | `scripts/test-todoist.sh` sorts with the Jakarta calendar. Foundation scripts that run on Linux passed. |
-| 2026-12-23 | Lyric title cleanup now splits "Artist – Song" and "Artist — Song" the same way as "Artist - Song". An en dash or em dash previously left the artist in the LRCLIB search title. | `scripts/test-lyrics.sh` covers both dashes and an empty artist fallback. |
-| 2026-12-23 | Reminder quick-add now treats "9:30 pm", "9:30pm" and "2pm" as 12-hour times. Those phrases previously kept am/pm in the title and stored 9:30 pm as 09:30. | `scripts/test-reminders.sh` covers pm, am, noon, midnight and a bare hour. |
-| 2026-12-23 | Compact token counts now promote to the next suffix when rounding reaches 1,000 of the current unit. 999,950 previously showed as "1,000K" instead of "1M". | `scripts/test-insights.sh` covers the K, M and B boundaries. |
-| 2026-12-22 | Quota window labels now use the singular "1 hour" and "1 minute". A 3600-second or 60-second window previously read "1 hours" or "1 minutes" in tooltips, details and alerts. | `scripts/test-windows.sh` covers the singular labels. Foundation scripts that run on Linux passed. |
