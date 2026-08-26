@@ -58,5 +58,16 @@ let order = TodoTask.sorted([
 ], now: now, calendar: calendar)
 assert(order.map(\.id) == ["yday", "soon", "today-urgent", "today", "later"], "\(order.map(\.id))")
 print("Passed: Todoist due dates, overdue, and sort order")
+
+assert(TodoTask.parse(["content": "Buy"]) == nil)
+assert(TodoTask.parse(["id": "1"]) == nil)
+let inbox = TodoTask.parse(["id": "1", "content": "Buy milk"])!
+assert(inbox.priority == 1 && inbox.due == nil && inbox.hasTime == false && inbox.recurring == false)
+let timed = TodoTask.parse(["id": "2", "content": "Call", "priority": 4, "due": ["date": "2026-11-20T10:00:00", "is_recurring": true]])!
+assert(timed.priority == 4 && timed.hasTime && timed.recurring)
+let allDayTask = TodoTask.parse(["id": "3", "content": "Ship", "due": ["date": "2026-11-20"]])!
+assert(allDayTask.hasTime == false && allDayTask.due != nil)
+assert(TodoTask.parseDue("2024-02-29") != nil && TodoTask.parseDue("2026-02-29") == nil)
+print("Passed: Todoist JSON keeps default priority, recurrence and leap days")
 SWIFT
 swift "$test_file"
