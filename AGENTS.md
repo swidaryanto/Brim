@@ -60,6 +60,7 @@ Keep the newest entries first. Record durable decisions above and keep this log 
 
 | Date | Change and rationale | Verification and follow-up |
 | --- | --- | --- |
+| 2026-12-23 | Reminder tests now cover midnight and reject 24:00. "Call 00.00" already set 00:00, and "Call 24.00" already stayed in the title, but those edges were untested. | `scripts/test-reminders.sh` covers 00.00, 0000, 23.59 and 24:00. |
 | 2026-12-23 | Insights tests now cover an empty cwd and cache-token totals. Those lines already counted as Other and summed cache tokens, but `scripts/test-insights.sh` only checked a normal project line. | `scripts/test-insights.sh` covers empty cwd, cache tokens and a missing request id. |
 | 2026-12-23 | Whisper idle shutdown now signals the helper pid after Process.terminate() and waits for exit. On Linux, a helper started on the server queue inherited a blocked signal mask, so terminate() and SIGTERM left it running. The idle test also uses `$TMPDIR` or `/tmp` and imports FoundationNetworking. | `scripts/test-whisper-idle.sh` runs on Linux. |
 | 2026-12-23 | INSTALL.md now tells an installer to mention Codex when a session is missing, and not to read `~/.codex/auth.json`. Codex usage was already optional in the app. | INSTALL.md sign-in and credential list include Codex. |

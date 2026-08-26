@@ -131,5 +131,18 @@ assert(bareEight.title == "Wake 8" && bareEight.due.hour == nil, "\(bareEight)")
 let jamBesok = parsed("Standup besok jam 8")
 assert(jamBesok.title == "Standup" && jamBesok.due.hour == 8 && jamBesok.due.day == 19, "\(jamBesok)")
 print("Passed: jam, pukul and at read a trailing hour with no minutes")
+
+// Midnight is a real clock time. 24:00 is not.
+let midnightClock = parsed("Call 00.00")
+assert(midnightClock.title == "Call" && midnightClock.due.hour == 0 && midnightClock.due.minute == 0, "\(midnightClock)")
+let midnightDigits = parsed("Call 0000")
+assert(midnightDigits.title == "Call" && midnightDigits.due.hour == 0 && midnightDigits.due.minute == 0, "\(midnightDigits)")
+let lastMinute = parsed("Call 23.59")
+assert(lastMinute.title == "Call" && lastMinute.due.hour == 23 && lastMinute.due.minute == 59, "\(lastMinute)")
+let invalidHour = parsed("Call 24.00")
+assert(invalidHour.title == "Call 24.00" && invalidHour.due.hour == nil, "\(invalidHour)")
+let invalidDigits = parsed("Call 2400")
+assert(invalidDigits.title == "Call 2400" && invalidDigits.due.hour == nil, "\(invalidDigits)")
+print("Passed: midnight is a reminder time, and 24:00 stays in the title")
 SWIFT
 swift "$test_file"
