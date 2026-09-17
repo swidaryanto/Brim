@@ -59,6 +59,14 @@ print("Passed: local days, today, 7-day totals, streak gaps, model and project r
 let en = Locale(identifier: "en_US")
 assert(compactCount(1_500_000_000, locale: en) == "1.5B" && compactCount(28_837_526, locale: en) == "28.8M")
 assert(compactCount(nil) == "—")
+assert(compactCount(0, locale: en) == "0" && compactCount(999, locale: en) == "999")
+assert(compactCount(999.4, locale: en) == "999" && compactCount(999.5, locale: en) == "1K", compactCount(999.5, locale: en))
+assert(compactCount(1_000, locale: en) == "1K" && compactCount(1_500, locale: en) == "1.5K")
+assert(compactCount(999_949, locale: en) == "999.9K", compactCount(999_949, locale: en))
+assert(compactCount(999_950, locale: en) == "1M", compactCount(999_950, locale: en))
+assert(compactCount(999_999, locale: en) == "1M" && compactCount(1_000_000, locale: en) == "1M")
+assert(compactCount(999_950_000, locale: en) == "1B", compactCount(999_950_000, locale: en))
+assert(compactCount(-1_500, locale: en) == "-1.5K", compactCount(-1_500, locale: en))
 print("Passed: compact counts")
 SWIFT
 swift "$test_file"
