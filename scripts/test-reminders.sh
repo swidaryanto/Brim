@@ -66,5 +66,28 @@ assert(countedStop.title == "Buy 100." && countedStop.due.hour == nil, "a count 
 let prStop = parsed("Review PR 123.")
 assert(prStop.title == "Review PR 123." && prStop.due.hour == nil, "\(prStop)")
 print("Passed: trailing punctuation after a reminder time is ignored")
+
+// 12-hour times used to keep am/pm in the title and treat 9:30 pm as 09:30.
+let evening = parsed("Standup 9:30 pm")
+assert(evening.title == "Standup" && evening.due.hour == 21 && evening.due.minute == 30, "\(evening)")
+let tight = parsed("Standup 9:30pm")
+assert(tight.title == "Standup" && tight.due.hour == 21 && tight.due.minute == 30, "\(tight)")
+let periods = parsed("Meeting at 9.30 p.m.")
+assert(periods.title == "Meeting" && periods.due.hour == 21 && periods.due.minute == 30, "\(periods)")
+let noon = parsed("Lunch 12:00 pm")
+assert(noon.title == "Lunch" && noon.due.hour == 12 && noon.due.minute == 0, "\(noon)")
+let midnight = parsed("Sleep 12:00 am")
+assert(midnight.title == "Sleep" && midnight.due.hour == 0 && midnight.due.minute == 0, "\(midnight)")
+let halfPastMidnight = parsed("Standup 12:30 am")
+assert(halfPastMidnight.title == "Standup" && halfPastMidnight.due.hour == 0 && halfPastMidnight.due.minute == 30, "\(halfPastMidnight)")
+let bare = parsed("Call 2pm")
+assert(bare.title == "Call" && bare.due.hour == 14 && bare.due.minute == 0, "\(bare)")
+let morning = parsed("Standup 9:30 am")
+assert(morning.title == "Standup" && morning.due.hour == 9 && morning.due.minute == 30, "\(morning)")
+let twentyFour = parsed("Call 14:30 pm")
+assert(twentyFour.title == "Call" && twentyFour.due.hour == 14 && twentyFour.due.minute == 30, "\(twentyFour)")
+let countedPm = parsed("Buy 100 pm")
+assert(countedPm.title == "Buy 100 pm" && countedPm.due.hour == nil, "a count is still not a time: \(countedPm)")
+print("Passed: reminder times honor am and pm")
 SWIFT
 swift "$test_file"
