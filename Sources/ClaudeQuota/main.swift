@@ -76,7 +76,7 @@ struct QuotaSnapshot {
 // top) is the 5-hour % left, with that number inside it. Drawn as a
 // template image so macOS tints it; stale numbers are drawn faded.
 func menuBarImage(remaining: Int?, stale: Bool) -> NSImage {
-    let size: CGFloat = 22, radius: CGFloat = 10, line: CGFloat = 1.6
+    let size: CGFloat = 22, radius: CGFloat = 9.8, line: CGFloat = 2.2
     let center = NSPoint(x: size / 2, y: size / 2)
     // Angles in degrees, y down: 270 is straight up. Clockwise full circle.
     let start = 270.0, sweep = 360.0
@@ -96,7 +96,7 @@ func menuBarImage(remaining: Int?, stale: Bool) -> NSImage {
     let left = Double(max(0, min(100, remaining ?? 0)))
     let text = remaining.map { "\(max(0, min(100, $0)))" } ?? "–"
     // One size for 1, 2 and 3 digits, small enough that "100" fits.
-    let font = NSFont.monospacedDigitSystemFont(ofSize: 7, weight: .semibold)
+    let font = NSFont.monospacedDigitSystemFont(ofSize: 6.8, weight: .semibold)
     let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black.withAlphaComponent(alpha)]
     let textSize = (text as NSString).size(withAttributes: attributes)
     let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
@@ -235,26 +235,27 @@ struct QuotaPanel: View {
                                     ForEach(Array(group.windows.enumerated()), id: \.offset) { _, window in additionalRow(window) }
                                 }
                             }
-                            // Stats come back in step 3 (local Claude Code logs); hide until then.
-                            if model.insights.profile != nil || model.insightsLoading {
-                                disclosure("Activity", id: "activity", summary: activitySummary) {
-                                    if let profile = model.insights.profile {
-                                        HStack {
-                                            smallMetric("Lifetime tokens", value: compactCount(profile.tokens))
-                                            smallMetric("Current streak", value: profile.streak.map { "\($0) days" } ?? "—")
-                                        }
-                                        miniBars(recentActivity(profile.days, count: 28), color: .primary)
-                                    } else { unavailableInsights }
+                            // Local Claude Code statistics (this Mac only).
+                            if let stats = model.insights.stats, !stats.isEmpty {
+                                disclosure("Activity", id: "activity", summary: "\(compactCount(stats.today)) today" + (stats.streak > 0 ? " · \(stats.streak)d" : "")) {
+                                    HStack {
+                                        smallMetric("Tokens · 7 days", value: compactCount(stats.week))
+                                        smallMetric("Current streak", value: stats.streak == 1 ? "1 day" : "\(stats.streak) days")
+                                    }
+                                    miniBars(stats.days, color: .primary)
+                                    footnote("Last 28 days · this Mac, Claude Code only")
                                 }
-                            }
-                            if model.insights.analytics != nil || model.insightsLoading {
-                                disclosure("Analytics", id: "analytics", summary: analyticsSummary) {
-                                    if let analytics = model.insights.analytics {
-                                        HStack {
-                                            smallMetric("Turns · 7 days", value: compactCount(analytics.turns))
-                                        }
-                                        miniBars(recentActivity(analytics.days, count: 7), color: .orange)
-                                    } else { unavailableInsights }
+                                if !stats.models.isEmpty {
+                                    disclosure("Models", id: "models", summary: stats.models[0].name) {
+                                        shareRows(Array(stats.models.prefix(4)), color: ClaudeMascot.orange)
+                                        footnote("Tokens · last 7 days")
+                                    }
+                                }
+                                if !stats.projects.isEmpty {
+                                    disclosure("Projects", id: "projects", summary: stats.projects[0].name) {
+                                        shareRows(Array(stats.projects.prefix(5)), color: .primary)
+                                        footnote("Tokens · last 7 days")
+                                    }
                                 }
                             }
                         }.padding(.horizontal, 10)
@@ -299,17 +300,26 @@ struct QuotaPanel: View {
         .clipShape(RoundedRectangle(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
     }
-    private var activitySummary: String {
-        guard let profile = model.insights.profile else { return model.insightsLoading ? "Syncing…" : "Unavailable" }
-        return compactCount(profile.tokens) + (profile.streak.map { " · \($0)d" } ?? "")
+    private func footnote(_ text: String) -> some View {
+        Text(text).font(.system(size: 9)).foregroundStyle(.secondary)
     }
-    private var analyticsSummary: String {
-        guard let analytics = model.insights.analytics else { return model.insightsLoading ? "Syncing…" : "Unavailable" }
-        return "\(compactCount(analytics.turns)) turns · 7d"
-    }
-    private var unavailableInsights: some View {
-        Text(model.insightsLoading ? "Loading account statistics…" : "Statistics are unavailable for this account. Try refreshing.")
-            .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    // Name, a bar for its share of the largest row, and its token count.
+    private func shareRows(_ rows: [ShareRow], color: Color) -> some View {
+        let largest = max(rows.first?.tokens ?? 1, 1)
+        return VStack(spacing: 7) {
+            ForEach(rows) { row in
+                HStack(spacing: 8) {
+                    Text(row.name).font(.system(size: 11)).lineLimit(1).truncationMode(.middle)
+                        .frame(width: 104, alignment: .leading)
+                    GeometryReader { geometry in
+                        Capsule().fill(color.opacity(0.7))
+                            .frame(width: max(3, geometry.size.width * row.tokens / largest))
+                    }.frame(height: 5)
+                    Text(compactCount(row.tokens)).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                }
+            }
+        }
     }
     private func disclosure<Content: View>(_ title: String, id: String, summary: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -331,11 +341,10 @@ struct QuotaPanel: View {
     private func miniBars(_ days: [DailyActivity], color: Color) -> some View {
         let maximum = max(days.map(\.value).max() ?? 0, 1)
         return HStack(alignment: .bottom, spacing: 4) {
-            if days.isEmpty { Text("No activity reported").font(.system(size: 10)).foregroundStyle(.secondary) }
             ForEach(days) { day in
                 RoundedRectangle(cornerRadius: 2).fill(color.opacity(day.value > 0 ? 0.65 : 0.12))
                     .frame(maxWidth: .infinity).frame(height: max(2, 32 * day.value / maximum))
-                    .help(day.reported ? "\(day.date): \(compactCount(day.value))" : "\(day.date): not reported")
+                    .help("\(day.date): \(compactCount(day.value)) tokens")
             }
         }.frame(height: 34).accessibilityLabel("Daily activity")
     }

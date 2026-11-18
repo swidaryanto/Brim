@@ -5,25 +5,52 @@ test_file="$(mktemp /tmp/quota-insights-test.XXXXXX.swift)"
 trap 'rm -f "$test_file"' EXIT
 cat "$project_dir/Sources/ClaudeQuota/Insights.swift" > "$test_file"
 cat >> "$test_file" <<'SWIFT'
-assert(ProfileActivity.parse([:]) == nil)
-assert(ProfileActivity.parse(["stats": [:], "metadata": ["stats_error": "unavailable"]]) == nil)
-let profile = ProfileActivity.parse(["stats": ["lifetime_tokens": 1500000000, "current_streak_days": 0]])!
-assert(profile.streak == 0 && profile.chats == nil)
-assert(compactCount(profile.tokens) == "1.5B")
+func line(_ id: String, _ time: String, model: String = "claude-opus-5-5", cwd: String = "/Users/me/Work/app", tokens: Int = 100, type: String = "assistant") -> Data {
+    let usage = ["input_tokens": tokens, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0]
+    let object: [String: Any] = ["type": type, "timestamp": time, "cwd": cwd, "requestId": "r-" + id,
+                                 "message": ["id": id, "model": model, "usage": usage, "content": [["type": "text", "text": "secret"]]]]
+    return try! JSONSerialization.data(withJSONObject: object)
+}
+// Parsing keeps only model, project, time and tokens.
+let parsed = parseLogLine(line("m1", "2026-11-18T05:00:00.123Z"))!
+assert(parsed.entry.project == "app" && parsed.entry.tokens == 100 && parsed.key == "m1|r-m1")
+assert(parseLogLine(line("m2", "2026-11-18T05:00:00Z", type: "user")) == nil)
+assert(parseLogLine(line("m3", "2026-11-18T05:00:00Z", model: "<synthetic>")) == nil)
+assert(parseLogLine(Data("not json".utf8)) == nil)
+print("Passed: assistant lines only, synthetic skipped, project from cwd")
+
+assert(modelDisplayName("claude-opus-5-5") == "Opus 5.5")
+assert(modelDisplayName("claude-sonnet-4-5-20250929") == "Sonnet 4.5")
+assert(modelDisplayName("claude-haiku-5-5") == "Haiku 5.5")
+print("Passed: model names")
+
+var calendar = Calendar(identifier: .gregorian)
+calendar.timeZone = TimeZone(identifier: "Asia/Jakarta")!
+let now = parseClaudeLogDate("2026-11-18T05:00:00Z")!   // 12:00 in Jakarta
+func entry(_ time: String, _ tokens: Double, model: String = "claude-opus-5-5", project: String = "app") -> LogEntry {
+    LogEntry(time: parseClaudeLogDate(time)!, model: model, project: project, tokens: tokens)
+}
+let stats = summarize([
+    entry("2026-11-18T01:00:00Z", 500),                       // today
+    entry("2026-11-17T20:00:00Z", 300),                       // 03:00 Nov 18 Jakarta: today, not UTC Nov 17
+    entry("2026-11-16T05:00:00Z", 200, model: "claude-sonnet-5-5", project: "web"),
+    entry("2026-11-14T05:00:00Z", 50),                        // gap on Nov 15 ends the streak
+    entry("2026-10-01T05:00:00Z", 999)                        // outside 28 days
+], now: now, calendar: calendar)
+assert(stats.days.count == 28 && stats.days.last!.date == "2026-11-18", "\(stats.days.last!.date)")
+assert(stats.today == 800, "\(stats.today)")
+assert(stats.streak == 1, "streak \(stats.streak)")
+assert(stats.week == 1050)
+assert(stats.models.map(\.name) == ["Opus 5.5", "Sonnet 5.5"] && stats.models[0].tokens == 850)
+assert(stats.projects.map(\.name) == ["app", "web"])
+let quietToday = summarize([entry("2026-11-17T05:00:00Z", 10), entry("2026-11-16T05:00:00Z", 10)], now: now, calendar: calendar)
+assert(quietToday.streak == 2 && quietToday.today == 0, "a streak survives a quiet morning")
+assert(summarize([], now: now, calendar: calendar).isEmpty)
+print("Passed: local days, today, 7-day totals, streak gaps, model and project ranking")
+
+let en = Locale(identifier: "en_US")
+assert(compactCount(1_500_000_000, locale: en) == "1.5B" && compactCount(28_837_526, locale: en) == "28.8M")
 assert(compactCount(nil) == "—")
-let analytics = ActivityAnalytics.parse(["data": [
-    ["date": "2026-09-08", "totals": ["turns": 4, "credits": 2.5], "models": [["model": "example", "turns": 4]]],
-    ["date": "2026-09-09", "totals": ["turns": 3, "credits": 0], "models": [["model": "example", "turns": 3]]]
-]])!
-assert(analytics.turns == 7 && analytics.credits == 2.5)
-assert(analytics.models.count == 1 && analytics.models[0].turns == 7)
-assert(ActivityAnalytics.parse([:]) == nil)
-assert(ActivityAnalytics.parse(["data": [["date": "2026-09-08"]]]) == nil)
-assert(ActivityAnalytics.parse(["data": []])!.turns == 0)
-let now = ISO8601DateFormatter().date(from: "2026-09-09T12:00:00Z")!
-let series = recentActivity(analytics.days, count: 7, now: now)
-assert(series.count == 7 && series.first!.date == "2026-09-03")
-assert(!series[0].reported && series[6].reported && series[6].value == 3)
-print("Passed: unavailable vs zero, profile errors, credit units, model aggregation, UTC dates and gaps")
+print("Passed: compact counts")
 SWIFT
 swift "$test_file"
