@@ -77,29 +77,7 @@ struct InsightsResult {
     var analytics: ActivityAnalytics?
 }
 enum InsightsService {
-    static func fetch() async -> InsightsResult {
-        do {
-            let auth = try Data(contentsOf: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex/auth.json"))
-            guard let root = try JSONSerialization.jsonObject(with: auth) as? [String: Any],
-                  let tokens = root["tokens"] as? [String: Any],
-                  let access = (tokens["access_token"] ?? tokens["accessToken"]) as? String else { return InsightsResult() }
-            let account = (tokens["account_id"] ?? tokens["accountId"]) as? String
-            let now = Date(), start = utcDay(Date().addingTimeInterval(-6 * 86400))
-            async let profile = get("profiles/me", access: access, account: account)
-            async let analytics = get("analytics/daily-workspace-usage-counts?start_date=\(start)&end_date=\(utcDay(now))&group_by=day&workspace_user=true", access: access, account: account)
-            let (p, a) = await (profile, analytics)
-            return InsightsResult(profile: p.flatMap(ProfileActivity.parse), analytics: a.flatMap(ActivityAnalytics.parse))
-        } catch { return InsightsResult() }
-    }
-    private static func get(_ path: String, access: String, account: String?) async -> [String: Any]? {
-        var request = URLRequest(url: URL(string: "https://chatgpt.com/backend-api/wham/" + path)!)
-        request.timeoutInterval = 15
-        request.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization")
-        request.setValue(account, forHTTPHeaderField: "ChatGPT-Account-Id")
-        do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-            return try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        } catch { return nil }
-    }
+    // The old ChatGPT statistics calls are gone. Step 3 fills this from the
+    // local Claude Code logs (~/.claude/projects/*.jsonl).
+    static func fetch() async -> InsightsResult { InsightsResult() }
 }

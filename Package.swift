@@ -2,9 +2,9 @@
 import PackageDescription
 
 let package = Package(
-    name: "CodexQuota",
+    name: "ClaudeQuota",
     platforms: [.macOS(.v14)],
-    products: [.executable(name: "CodexQuota", targets: ["CodexQuota"])],
-    targets: [.executableTarget(name: "CodexQuota", resources: [.copy("Resources")])],
+    products: [.executable(name: "ClaudeQuota", targets: ["ClaudeQuota"])],
+    targets: [.executableTarget(name: "ClaudeQuota", resources: [.copy("Resources")])],
     swiftLanguageVersions: [.v5]
 )
