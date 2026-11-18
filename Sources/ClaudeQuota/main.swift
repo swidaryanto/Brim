@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Foundation
 import ServiceManagement
+import UserNotifications
 
 struct QuotaWindow {
     let seconds: Int
@@ -116,6 +117,37 @@ func menuBarImage(remaining: Int?, stale: Bool) -> NSImage {
 // otherwise 5, 10, 20 then 30 minutes.
 func nextBackoff(previous: TimeInterval, retryAfter: TimeInterval?) -> TimeInterval {
     max(retryAfter ?? 0, previous == 0 ? 300 : min(previous * 2, 1800))
+}
+
+// "Resets 15.20" today, "Resets Sun 18.00" within a week, else a date.
+func resetPhrase(_ window: QuotaWindow, now: Date = Date()) -> String {
+    guard let date = window.reset else { return "Reset not reported" }
+    let time = date.formatted(date: .omitted, time: .shortened)
+    if Calendar.current.isDate(date, inSameDayAs: now) { return "Resets \(time)" }
+    if date.timeIntervalSince(now) < 6 * 86400 { return "Resets \(date.formatted(.dateTime.weekday(.abbreviated))) \(time)" }
+    return "Resets \(date.formatted(.dateTime.month(.abbreviated).day())) \(time)"
+}
+
+// Usage alerts: a notification when a window reaches 80% and 95% used,
+// once per reset period. A jump past both sends only the higher one.
+let alertThresholds = [80, 95]
+// Identifies a window's reset period. Reset times jitter by a second or so
+// between responses, so they are rounded to 10 minutes.
+func alertKey(_ window: QuotaWindow) -> String? {
+    guard let reset = window.reset else { return nil }
+    return "\(window.seconds)-\(Int((reset.timeIntervalSince1970 / 600).rounded()))"
+}
+func dueAlerts(_ windows: [QuotaWindow], sent: [String: Int], now: Date = Date()) -> [(key: String, threshold: Int, window: QuotaWindow)] {
+    windows.compactMap { window in
+        guard let key = alertKey(window), let reset = window.reset, reset > now,
+              let reached = alertThresholds.last(where: { window.used >= $0 }),
+              reached > (sent[key] ?? 0) else { return nil }
+        return (key, reached, window)
+    }
+}
+func alertText(_ window: QuotaWindow, now: Date = Date()) -> (title: String, body: String) {
+    let name = window.seconds == 18000 ? "5-hour" : window.seconds == 604800 ? "weekly" : window.label.lowercased()
+    return ("Claude \(name) limit: \(window.used)% used", "\(window.remaining)% left. \(resetPhrase(window, now: now)).")
 }
 
 final class QuotaModel: ObservableObject {
@@ -382,13 +414,7 @@ struct QuotaPanel: View {
             }.frame(width: geometry.size.width)
         }.frame(height: height).accessibilityLabel("\(window.remaining) percent remaining")
     }
-    private func resetText(_ window: QuotaWindow) -> String {
-        guard let date = window.reset else { return "Reset not reported" }
-        let time = date.formatted(date: .omitted, time: .shortened)
-        if Calendar.current.isDateInToday(date) { return "Resets \(time)" }
-        if date.timeIntervalSinceNow < 6 * 86400 { return "Resets \(date.formatted(.dateTime.weekday(.abbreviated))) \(time)" }
-        return "Resets \(date.formatted(.dateTime.month(.abbreviated).day())) \(time)"
-    }
+    private func resetText(_ window: QuotaWindow) -> String { resetPhrase(window) }
     private func smallMetric(_ label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label).font(.system(size: 10)).foregroundStyle(.secondary)
@@ -408,7 +434,7 @@ final class QuotaWindowPanel: NSPanel {
     override func cancelOperation(_ sender: Any?) { orderOut(nil) }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     private var statusItem: NSStatusItem!
     private let panel = QuotaWindowPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     private var outsideMonitor: Any?
@@ -454,6 +480,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return event
         }
         setUpOpenAtLogin()
+        setUpAlerts()
         loadCachedUsage()
         NotificationCenter.default.addObserver(self, selector: #selector(screenChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         refresh()
@@ -482,7 +509,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         login.target = self
         login.state = model.openAtLogin == true ? .on : .off
         menu.addItem(login)
+        let alerts = NSMenuItem(title: "Usage alerts at 80% and 95%", action: #selector(toggleAlerts), keyEquivalent: "")
+        alerts.target = self
+        alerts.state = alertsEnabled ? .on : .off
+        menu.addItem(alerts)
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+    // Alerts are on by default; the choice is kept in preferences.
+    private static let alertsKey = "usageAlerts", sentAlertsKey = "sentAlerts"
+    private var alertsEnabled: Bool { UserDefaults.standard.object(forKey: Self.alertsKey) as? Bool ?? true }
+    private var canNotify: Bool { Bundle.main.bundleURL.pathExtension == "app" }
+    private func setUpAlerts() {
+        guard canNotify else { return }
+        UNUserNotificationCenter.current().delegate = self
+        if alertsEnabled { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
+    }
+    @objc private func toggleAlerts() {
+        UserDefaults.standard.set(!alertsEnabled, forKey: Self.alertsKey)
+        setUpAlerts()
+        if alertsEnabled, let snapshot = model.snapshot { checkAlerts(snapshot) }
+    }
+    private func checkAlerts(_ snapshot: QuotaSnapshot) {
+        guard alertsEnabled, canNotify else { return }
+        var sent = UserDefaults.standard.dictionary(forKey: Self.sentAlertsKey) as? [String: Int] ?? [:]
+        for alert in dueAlerts(snapshot.groups.flatMap(\.windows), sent: sent) {
+            sent[alert.key] = alert.threshold
+            let text = alertText(alert.window)
+            let content = UNMutableNotificationContent()
+            content.title = text.title
+            content.body = text.body
+            content.sound = .default
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "\(alert.key)-\(alert.threshold)", content: content, trigger: nil))
+        }
+        // Forget periods that reset more than 8 days ago.
+        let oldest = Int(Date().addingTimeInterval(-8 * 86400).timeIntervalSince1970 / 600)
+        sent = sent.filter { Int($0.key.split(separator: "-").last ?? "") ?? 0 >= oldest }
+        UserDefaults.standard.set(sent, forKey: Self.sentAlertsKey)
+    }
+    // Show banners even though the app counts as frontmost while the panel is open.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
     }
     @objc private func toggleOpenAtLogin() { setOpenAtLogin(!(model.openAtLogin ?? false)) }
     private func setOpenAtLogin(_ on: Bool) {
@@ -548,6 +614,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.stale = false
         UserDefaults.standard.set(["json": data, "plan": plan, "date": date], forKey: Self.cacheKey)
         showUsage(snapshot, stale: false)
+        checkAlerts(snapshot)
         if panel.isVisible { positionPanel() }
     }
     private func loadCachedUsage() {

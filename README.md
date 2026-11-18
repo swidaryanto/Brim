@@ -10,7 +10,9 @@
 - **One click:** 5-hour and weekly % left, reset times, and your plan.
 - **Light on requests:** reads the usage copy Claude Code already keeps on your Mac first, and only asks Claude directly when that copy is over 5 minutes old. Backs off when Claude rate-limits the check.
 - **Remembers:** the last numbers survive restarts, so the panel never starts empty.
-- **Settings:** an "Open at login" option behind the gear button.
+- **Alerts:** a macOS notification when the 5-hour or weekly limit reaches 80% and 95% used, once per reset period.
+- **Your stats:** tokens today and per day, streak, and top models and projects from Claude Code's logs on this Mac.
+- **Settings:** "Open at login" and "Usage alerts" behind the gear button.
 - **Small and private:** SwiftUI + AppKit, no dependencies, no analytics.
 
 **Requires:** macOS 14+, Apple Command Line Tools or Xcode, and Claude Code signed in with a Claude subscription (Pro, Max, Team or Enterprise). Tested on Apple Silicon. API-key-only setups have no plan quota to show.
