@@ -1,0 +1,25 @@
+Sources/Brim/TouchBar.swift
+  s_e74d4bb81c3760::t_89026533c24ef2 202-207,222-223,225,239,254-255,258,265-273,275,300-301,304,511,562-563,588-592,596-601,603,627,674,680-681
+  s_e74d4bb81c3760::t_f4ad9ce69fc02a 289,311-312,322-344,352-386,388-503
+  s_e74d4bb81c3760::t_8f29dbf3de8439 8-9
+  s_e74d4bb81c3760::t_0146ffaef91db1 556-559,580,587,602,632-633
+  s_e74d4bb81c3760::t_a5ba436bda6c92 318-321,345-351,387,595,685
+  s_e74d4bb81c3760::t_d6c3ec14188da2 710,712
+  s_e74d4bb81c3760::t_4616ecdead19ed 504
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "45575714d7a8e030946c3c864dd05af5b2801bfc",
+  "prompts": {},
+  "sessions": {
+    "s_e74d4bb81c3760": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "232768c7-d19f-4373-b474-2707554b2db7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "septianwidar <septian@hypefast.id>"
+    }
+  }
+}
