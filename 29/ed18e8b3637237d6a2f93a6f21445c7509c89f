@@ -1,0 +1,49 @@
+Sources/Brim/main.swift
+  s_161639f50ba9e7::t_b5c66f3a548727 76-144,146-203,207-212,214-232,266,268,283-289,356-372,445,478-546,585-586,591,661,697,699,705-715,742-756,759-777,791,793-795,798-802,807,865-885,922,964-1053,1125
+support/Info.plist
+  s_161639f50ba9e7::t_f0999eb950eb3e 4-8
+README.md
+  s_161639f50ba9e7::t_ee5e1ddb858bf3 1,3,5-7,9-13,16-19,24-25,29-39,43-44,46-48,50-52,56-58,69,73
+.gitignore
+  s_161639f50ba9e7::t_f0999eb950eb3e 3
+INSTALL.md
+  s_161639f50ba9e7::t_c31904fb27fb58 1,6-9,11,15,19,21,23
+Package.swift
+  s_161639f50ba9e7::t_f0999eb950eb3e 5,7-8
+Sources/Brim/TouchBar.swift
+  s_161639f50ba9e7::t_f0999eb950eb3e 1-513
+Sources/Brim/Resources/ATTRIBUTION.md
+  s_161639f50ba9e7::t_702a881486df01 3-8
+scripts/test-parser.sh
+  s_161639f50ba9e7::t_f0999eb950eb3e 4,6,8
+  s_161639f50ba9e7::t_0b82d6666a9dc1 7
+scripts/test-parser.swift
+  s_161639f50ba9e7::t_1ed6965534f822 53-59,61-62,69-70
+  s_161639f50ba9e7::t_7acd1f787999e1 64,71-80
+  s_161639f50ba9e7::t_e5d69047651887 25,63,66-68
+  s_161639f50ba9e7::t_3e5eafe334c260 65
+  s_161639f50ba9e7::t_05c3cb93561c2b 60
+scripts/test-insights.sh
+  s_161639f50ba9e7::t_f0999eb950eb3e 6
+scripts/test-panel.sh
+  s_161639f50ba9e7::t_f0999eb950eb3e 7-8
+scripts/install.sh
+  s_161639f50ba9e7::t_b5c66f3a548727 5,14,21,24,36,39,43-45,47,52,56-58,62-63
+  s_161639f50ba9e7::t_98ae4a3070d4ab 48-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "29ed18e8b3637237d6a2f93a6f21445c7509c89f",
+  "prompts": {},
+  "sessions": {
+    "s_161639f50ba9e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0524c8c3-6193-4066-8c0d-e424b4b808a5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "septianwidar <septian@hypefast.id>"
+    }
+  }
+}
