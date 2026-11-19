@@ -3,7 +3,7 @@ set -euo pipefail
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
 test_file="$(mktemp /tmp/quota-insights-test.XXXXXX.swift)"
 trap 'rm -f "$test_file"' EXIT
-cat "$project_dir/Sources/ClaudeQuota/Insights.swift" > "$test_file"
+cat "$project_dir/Sources/Brim/Insights.swift" > "$test_file"
 cat >> "$test_file" <<'SWIFT'
 func line(_ id: String, _ time: String, model: String = "claude-opus-5-5", cwd: String = "/Users/me/Work/app", tokens: Int = 100, type: String = "assistant") -> Data {
     let usage = ["input_tokens": tokens, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0]

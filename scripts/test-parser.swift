@@ -22,7 +22,7 @@ print("Passed: clamping, weekly-only, Opus card when present, missing data, plan
 
 assert(team.menuRemaining == 92 && QuotaSnapshot.parse([:]).menuRemaining == nil)
 let icon = menuBarImage(remaining: 92, stale: false)
-assert(icon.isTemplate && icon.size.width >= 20 && icon.size.height <= 22, "\(icon.size)")
+assert(icon.isTemplate && icon.size.width >= 20 && icon.size.width <= 40 && icon.size.height <= 22, "\(icon.size)")
 assert(menuBarImage(remaining: nil, stale: true).isTemplate)
 print("Passed: menu bar icon fits the bar, empty state")
 assert(nextBackoff(previous: 0, retryAfter: nil) == 300)
@@ -50,3 +50,31 @@ let text = alertText(used(82), now: now)
 assert(text.title == "Claude 5-hour limit: 82% used" && text.body.hasPrefix("18% left. Resets "), text.body)
 assert(alertText(used(95, seconds: 604800), now: now).title == "Claude weekly limit: 95% used")
 print("Passed: alerts at 80/95%, once per period, jitter, new period, both windows")
+
+// Grok Bot weekly usage and the two-ring menu bar.
+let grok = GrokUsage.parse(["usagePercent": 67, "nextResetTimestampUtc": "2026-11-19T04:53:07.892Z", "grokPlanLabel": "Grok Bot Plan"])!
+assert(grok.plan == "Grok Bot Plan" && grok.window.remaining == 33 && grok.window.seconds == 604800)
+assert(grok.window.reset == ISO8601DateFormatter().date(from: "2026-11-19T04:53:07Z")!.addingTimeInterval(0.892))
+assert(GrokUsage.parse(["usagePercent": 140])!.window.remaining == 0, "clamped")
+assert(GrokUsage.parse(["usagePercent": 10])!.plan == "Grok Bot")
+assert(GrokUsage.parse(["usagePercent": 10, "grokPlanLabel": "Grok Bot Plan", "cursorPlanName": "Premium"])!.plan == "Premium")
+assert(GrokUsage.parse([:]) == nil && GrokUsage.parse(["usagePercent": 5, "usesPooledEnterpriseAllowance": true]) == nil)
+let two = menuBarImage(rings: [MenuRing(remaining: 92, stale: false), MenuRing(remaining: 33, stale: true)])
+assert(two.isTemplate && two.size.height == 22 && two.size.width == pillWidth(MenuRing(remaining: 1, stale: false)) * 2 + 5, "\(two.size)")
+let lettered = menuBarImage(rings: [MenuRing(remaining: 92, stale: false, letter: "C"), MenuRing(remaining: 33, stale: false, letter: "G")])
+assert(lettered.size.width > two.size.width && lettered.size.width < 96 && lettered.size.height == 22, "\(lettered.size)")
+let outline = capsuleOutline(NSRect(x: 0, y: 0, width: 40, height: 18))
+assert(abs(outline.first!.x - 20) < 0.01 && outline.first!.y == 0 && abs(outline.last!.x - 20) < 0.01, "outline starts and ends at top centre")
+assert(outline[60].x > 30 && outline[120].y > 15, "clockwise: right end, then bottom")
+assert(alertText(used(82, seconds: 604800), service: "Grok Bot", now: now).title == "Grok Bot weekly limit: 82% used")
+print("Passed: Grok Bot usage parse, two rings side by side")
+
+let split = GrokBreakdown.parse(["weeklyLimitPpm": ["periodStartMs": "1794459187892", "bySource": [
+    ["dayMs": "1794441600000", "source": "GROK_BOT_USAGE_SOURCE_USER", "ppm": 115356],
+    ["dayMs": "1794441600000", "source": "GROK_BOT_USAGE_SOURCE_AUTOMATION", "ppm": 3952],
+    ["dayMs": "1794528000000", "source": "GROK_BOT_USAGE_SOURCE_AGENT", "ppm": 26330],
+    ["dayMs": "1794528000000", "source": "GROK_BOT_USAGE_SOURCE_USER", "ppm": 323346]]]])!
+assert(abs(split.you - 0.438702) < 1e-9 && abs(split.routines - 0.003952) < 1e-9 && abs(split.botToBot - 0.02633) < 1e-9)
+assert(split.days.count == 7 && split.days[0].date == "2026-11-12" && abs(split.days[1].value - 0.349676) < 1e-9, "\(split.days)")
+assert(GrokBreakdown.parse([:]) == nil)
+print("Passed: Grok Bot split by source, daily bars, C/G letters")

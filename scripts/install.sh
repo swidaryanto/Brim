@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ "$(uname -s)" != "Darwin" ]] || (( ${$(sw_vers -productVersion)%%.*} < 14 )); then
-  print -u2 'ClaudeQuota requires macOS 14 or newer.'
+  print -u2 'Brim requires macOS 14 or newer.'
   exit 1
 fi
 if ! xcrun --find swift >/dev/null 2>&1; then
@@ -11,17 +11,17 @@ if ! xcrun --find swift >/dev/null 2>&1; then
 fi
 
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
-app_dir="$project_dir/ClaudeQuota.app"
+app_dir="$project_dir/Brim.app"
 install_root="/Applications"
 if [[ ! -w "$install_root" ]]; then
   install_root="$HOME/Applications"
   mkdir -p "$install_root"
 fi
 # Keep updates at their existing per-user location when present.
-if [[ -d "$HOME/Applications/ClaudeQuota.app" && ! -d /Applications/ClaudeQuota.app ]]; then
+if [[ -d "$HOME/Applications/Brim.app" && ! -d /Applications/Brim.app ]]; then
   install_root="$HOME/Applications"
 fi
-installed_app="$install_root/ClaudeQuota.app"
+installed_app="$install_root/Brim.app"
 
 cd "$project_dir"
 # Command Line Tools ship a macOS 27 SDK whose SwiftUI @State macro plugin is
@@ -33,22 +33,31 @@ fi
 swift build -c release
 binary_dir="$(swift build -c release --show-bin-path)"
 mkdir -p "$app_dir/Contents/MacOS"
-cp "$binary_dir/ClaudeQuota" "$app_dir/Contents/MacOS/ClaudeQuota"
+cp "$binary_dir/Brim" "$app_dir/Contents/MacOS/Brim"
 cp "$project_dir/support/Info.plist" "$app_dir/Contents/Info.plist"
 mkdir -p "$app_dir/Contents/Resources"
-ditto "$binary_dir/ClaudeQuota_ClaudeQuota.bundle" "$app_dir/Contents/Resources/ClaudeQuota_ClaudeQuota.bundle"
+ditto "$binary_dir/Brim_Brim.bundle" "$app_dir/Contents/Resources/Brim_Brim.bundle"
 codesign --force --sign - "$app_dir"
 codesign --verify --deep --strict "$app_dir"
 # Replace the app only after the new build is ready.
+pkill -x Brim 2>/dev/null || true
+# Brim used to be called ClaudeQuota. Quit and remove that older copy so only
+# one runs; Brim carries over its saved settings on first launch.
 pkill -x ClaudeQuota 2>/dev/null || true
+for legacy in /Applications/ClaudeQuota.app "$HOME/Applications/ClaudeQuota.app"; do
+  if [[ -d "$legacy" ]]; then
+    rm -rf "$legacy"
+    print "Removed the older ClaudeQuota app: $legacy"
+  fi
+done
 ditto "$app_dir" "$installed_app"
 open "$installed_app"
 sleep 3
-if ! pgrep -x ClaudeQuota >/dev/null; then
-  print -u2 "Installed, but ClaudeQuota exited during launch: $installed_app"
-  print -u2 'Check Console → Crash Reports for ClaudeQuota. Do not share your Claude Code login.'
+if ! pgrep -x Brim >/dev/null; then
+  print -u2 "Installed, but Brim exited during launch: $installed_app"
+  print -u2 'Check Console → Crash Reports for Brim. Do not share your Claude Code login.'
   exit 1
 fi
 print "Installed and running: $installed_app"
-print 'The usage panel opens at launch. Afterwards, click the percentage in the macOS menu bar.'
-print 'Opening ClaudeQuota from Applications shows the panel again; it has no Dock icon.'
+print 'The usage panel opens at launch. Afterwards, click the usage pills in the macOS menu bar (or the Touch Bar).'
+print 'Opening Brim from Applications shows the panel again; it has no Dock icon.'

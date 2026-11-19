@@ -73,45 +73,163 @@ struct QuotaSnapshot {
         return QuotaSnapshot(plan: plan, groups: groups, balance: nil, resets: nil)
     }
 }
-// Menu bar indicator: a closed ring whose lit length (clockwise from the
-// top) is the 5-hour % left, with that number inside it. Drawn as a
-// template image so macOS tints it; stale numbers are drawn faded.
+// Grok Bot weekly usage from Cursor's dashboard service
+// (GetSandUsageStatus). usagePercent is percent used, 0-100.
+struct GrokUsage {
+    let plan: String
+    let window: QuotaWindow
+    static func parse(_ json: [String: Any]) -> GrokUsage? {
+        guard let used = (json["usagePercent"] as? NSNumber)?.doubleValue, used.isFinite,
+              json["usesPooledEnterpriseAllowance"] as? Bool != true else { return nil }
+        // cursorPlanName is the paid tier ("Premium"); grokPlanLabel is generic.
+        let plan = [json["cursorPlanName"], json["grokPlanLabel"]].lazy.compactMap { $0 as? String }.first { !$0.isEmpty } ?? "Grok Bot"
+        return GrokUsage(plan: plan, window: QuotaWindow(seconds: 604800, used: Int(max(0, min(100, used.rounded()))),
+                                                       reset: parseClaudeDate(json["nextResetTimestampUtc"] as? String)))
+    }
+}
+// Grok Bot's share of the weekly limit by source (GetGrokBotUsageBreakdown).
+// The server reports parts per million of the limit, per day and source.
+struct GrokBreakdown {
+    var you = 0.0, routines = 0.0, botToBot = 0.0   // fractions of the weekly limit
+    var days: [DailyActivity] = []                  // oldest first, all sources
+    var total: Double { you + routines + botToBot }
+    static func parse(_ json: [String: Any], calendar: Calendar = .current) -> GrokBreakdown? {
+        guard let weekly = json["weeklyLimitPpm"] as? [String: Any],
+              let rows = weekly["bySource"] as? [[String: Any]] else { return nil }
+        func number(_ value: Any?) -> Double? {
+            if let n = value as? NSNumber { return n.doubleValue }
+            return (value as? String).flatMap(Double.init)
+        }
+        var result = GrokBreakdown(), perDay: [String: Double] = [:]
+        for row in rows {
+            guard let ppm = number(row["ppm"]), let day = number(row["dayMs"]) else { continue }
+            let share = ppm / 1_000_000
+            switch row["source"] as? String {
+            case "GROK_BOT_USAGE_SOURCE_USER": result.you += share
+            case "GROK_BOT_USAGE_SOURCE_AUTOMATION": result.routines += share
+            case "GROK_BOT_USAGE_SOURCE_AGENT": result.botToBot += share
+            default: break
+            }
+            // dayMs marks a UTC day; label it by that UTC date.
+            var utc = Calendar(identifier: .gregorian)
+            utc.timeZone = TimeZone(identifier: "UTC")!
+            perDay[localDay(Date(timeIntervalSince1970: day / 1000), calendar: utc), default: 0] += share
+        }
+        // One bar per day of the current period, including empty days.
+        if let start = number(weekly["periodStartMs"]) {
+            var utc = Calendar(identifier: .gregorian)
+            utc.timeZone = TimeZone(identifier: "UTC")!
+            let first = utc.startOfDay(for: Date(timeIntervalSince1970: start / 1000))
+            result.days = (0..<7).map { offset in
+                let key = localDay(utc.date(byAdding: .day, value: offset, to: first)!, calendar: utc)
+                return DailyActivity(date: key, value: perDay[key] ?? 0)
+            }
+        } else {
+            result.days = perDay.keys.sorted().map { DailyActivity(date: $0, value: perDay[$0]!) }
+        }
+        return result
+    }
+}
+// One pill for the menu bar: Claude's 5-hour % left or Grok Bot's weekly % left.
+struct MenuRing {
+    let remaining: Int?
+    let stale: Bool
+    var letter: String? = nil
+    var logo: NSImage? = nil      // coloured logo drawn inside the pill, left of the number
+}
+// Menu bar indicator: pills side by side (Claude first, then Grok Bot),
+// shaped like the macOS microphone indicator. Each pill's outline lights up
+// clockwise from the top centre by the % left, with the letter and number
+// inside, e.g. "C 86". Drawn as a template image so macOS tints it; stale
+// numbers are drawn faded. The Touch Bar shows the same image.
 func menuBarImage(remaining: Int?, stale: Bool) -> NSImage {
-    let size: CGFloat = 22, radius: CGFloat = 9.8, line: CGFloat = 2.2
-    let center = NSPoint(x: size / 2, y: size / 2)
-    // Angles in degrees, y down: 270 is straight up. Clockwise full circle.
-    let start = 270.0, sweep = 360.0
-    func arc(_ from: Double, _ to: Double) -> NSBezierPath {
+    menuBarImage(rings: [MenuRing(remaining: remaining, stale: stale)])
+}
+// Sizes are for an 18 pt pill; scale grows them for the Touch Bar.
+func pillFont(_ scale: CGFloat = 1) -> NSFont { .monospacedDigitSystemFont(ofSize: 10 * scale, weight: .semibold) }
+func pillLetterFont(_ scale: CGFloat = 1) -> NSFont { .systemFont(ofSize: 10 * scale, weight: .bold) }
+func pillWidth(_ ring: MenuRing, scale: CGFloat = 1) -> CGFloat {
+    // Wide enough for "100" so the pill never changes size.
+    let letter = ring.logo.map { $0.size.width * scale + 4 * scale }
+        ?? ring.letter.map { ($0 as NSString).size(withAttributes: [.font: pillLetterFont(scale)]).width + 3 * scale } ?? 0
+    return ceil(letter + ("100" as NSString).size(withAttributes: [.font: pillFont(scale)]).width + 11 * scale)
+}
+// The Touch Bar gets a white, non-template copy; it would draw a template grey.
+func menuBarImage(rings: [MenuRing], height: CGFloat = 22, pill: CGFloat = 18, color: NSColor? = nil) -> NSImage {
+    let scale = pill / 18, gap: CGFloat = 5 * scale
+    let width = rings.reduce(0) { $0 + pillWidth($1, scale: scale) } + gap * CGFloat(max(0, rings.count - 1))
+    let image = NSImage(size: NSSize(width: max(1, width), height: height), flipped: true) { _ in
+        var x: CGFloat = 0
+        for ring in rings {
+            let w = pillWidth(ring, scale: scale)
+            drawPill(ring, in: NSRect(x: x, y: (height - pill) / 2, width: w, height: pill), scale: scale, color: color ?? .black)
+            x += w + gap
+        }
+        return true
+    }
+    image.isTemplate = color == nil
+    return image
+}
+// Points along a capsule outline, clockwise (y down) from the top centre,
+// spaced by arc length so a fraction of them is that fraction of the outline.
+func capsuleOutline(_ rect: NSRect, steps: Int = 240) -> [NSPoint] {
+    let r = rect.height / 2, straight = max(0, rect.width - rect.height)
+    let half = straight / 2, arc = CGFloat.pi * r
+    let total = 2 * straight + 2 * arc
+    let left = rect.minX + r, right = rect.maxX - r, midY = rect.midY
+    return (0...steps).map { step in
+        var d = total * CGFloat(step) / CGFloat(steps)
+        if d <= half { return NSPoint(x: rect.midX + d, y: rect.minY) }                       // top, to the right
+        d -= half
+        if d <= arc { let a = -CGFloat.pi / 2 + d / r; return NSPoint(x: right + r * cos(a), y: midY + r * sin(a)) } // right end
+        d -= arc
+        if d <= straight { return NSPoint(x: right - d, y: rect.maxY) }                        // bottom, to the left
+        d -= straight
+        if d <= arc { let a = CGFloat.pi / 2 + d / r; return NSPoint(x: left + r * cos(a), y: midY + r * sin(a)) }   // left end
+        d -= arc
+        return NSPoint(x: left + d, y: rect.minY)                                              // top, back to centre
+    }
+}
+private func drawPill(_ ring: MenuRing, in frame: NSRect, scale: CGFloat, color: NSColor) {
+    let line: CGFloat = 1.8 * scale
+    let rect = frame.insetBy(dx: line / 2, dy: line / 2)
+    let alpha: CGFloat = ring.stale ? 0.4 : 1
+    let left = CGFloat(max(0, min(100, ring.remaining ?? 0))) / 100
+    let track = NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2)
+    track.lineWidth = line
+    color.withAlphaComponent(0.25 * alpha).setStroke()
+    track.stroke()
+    if left > 0 {
+        let points = capsuleOutline(rect)
         let path = NSBezierPath()
         path.lineWidth = line
         path.lineCapStyle = .round
-        let steps = max(2, Int((to - from) / 4))
-        for step in 0...steps {
-            let a = (from + (to - from) * Double(step) / Double(steps)) * .pi / 180
-            let p = NSPoint(x: center.x + radius * CGFloat(cos(a)), y: center.y + radius * CGFloat(sin(a)))
-            step == 0 ? path.move(to: p) : path.line(to: p)
+        path.lineJoinStyle = .round
+        for point in points.prefix(Int((CGFloat(points.count - 1) * left).rounded()) + 1) {
+            path.isEmpty ? path.move(to: point) : path.line(to: point)
         }
-        return path
+        color.withAlphaComponent(alpha).setStroke()
+        path.stroke()
     }
-    let alpha: CGFloat = stale ? 0.4 : 1
-    let left = Double(max(0, min(100, remaining ?? 0)))
-    let text = remaining.map { "\(max(0, min(100, $0)))" } ?? "–"
-    // One size for 1, 2 and 3 digits, small enough that "100" fits.
-    let font = NSFont.monospacedDigitSystemFont(ofSize: 6.8, weight: .semibold)
-    let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black.withAlphaComponent(alpha)]
-    let textSize = (text as NSString).size(withAttributes: attributes)
-    let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
-        NSColor.black.withAlphaComponent(0.25 * alpha).setStroke()
-        arc(start, start + sweep).stroke()
-        if left > 0 {
-            NSColor.black.withAlphaComponent(alpha).setStroke()
-            arc(start, start + sweep * left / 100).stroke()
-        }
-        (text as NSString).draw(at: NSPoint(x: center.x - textSize.width / 2, y: center.y - textSize.height / 2), withAttributes: attributes)
-        return true
+    let number = ring.remaining.map { "\(max(0, min(100, $0)))" } ?? "–"
+    // Logo at the left inside the pill, number centred in the space after it.
+    if let logo = ring.logo {
+        let size = NSSize(width: logo.size.width * scale, height: logo.size.height * scale)
+        let x = frame.minX + 5.5 * scale
+        logo.draw(in: NSRect(x: x, y: frame.midY - size.height / 2, width: size.width, height: size.height), from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: true, hints: nil)
+        let digits = NSAttributedString(string: number, attributes: [.font: pillFont(scale), .foregroundColor: color.withAlphaComponent(alpha)])
+        let rest = NSRect(x: x + size.width, y: frame.minY, width: frame.maxX - x - size.width - 2 * scale, height: frame.height)
+        digits.draw(at: NSPoint(x: rest.midX - digits.size().width / 2, y: frame.midY - digits.size().height / 2))
+        return
     }
-    image.isTemplate = true
-    return image
+    // "C 86": letter a little lighter, number centred in the rest.
+    let text = NSMutableAttributedString()
+    if let letter = ring.letter {
+        text.append(NSAttributedString(string: letter + " ", attributes: [.font: pillLetterFont(scale), .foregroundColor: color.withAlphaComponent(0.6 * alpha)]))
+    }
+    text.append(NSAttributedString(string: number, attributes: [.font: pillFont(scale), .foregroundColor: color.withAlphaComponent(alpha)]))
+    let size = text.size()
+    text.draw(at: NSPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
 }
 // After a 429, wait longer each time: Retry-After if Claude sends it,
 // otherwise 5, 10, 20 then 30 minutes.
@@ -145,9 +263,9 @@ func dueAlerts(_ windows: [QuotaWindow], sent: [String: Int], now: Date = Date()
         return (key, reached, window)
     }
 }
-func alertText(_ window: QuotaWindow, now: Date = Date()) -> (title: String, body: String) {
+func alertText(_ window: QuotaWindow, service: String = "Claude", now: Date = Date()) -> (title: String, body: String) {
     let name = window.seconds == 18000 ? "5-hour" : window.seconds == 604800 ? "weekly" : window.label.lowercased()
-    return ("Claude \(name) limit: \(window.used)% used", "\(window.remaining)% left. \(resetPhrase(window, now: now)).")
+    return ("\(service) \(name) limit: \(window.used)% used", "\(window.remaining)% left. \(resetPhrase(window, now: now)).")
 }
 
 final class QuotaModel: ObservableObject {
@@ -162,6 +280,13 @@ final class QuotaModel: ObservableObject {
     @Published var insights = InsightsResult()
     @Published var insightsLoading = false
     @Published var insightsUpdated: Date?
+    @Published var grok: GrokUsage?
+    @Published var grokUpdated: Date?
+    @Published var grokError: String?
+    @Published var grokBreakdown: GrokBreakdown?
+    @Published var grokLoading = false
+    // Grok Bot numbers over 30 minutes old are shown faded.
+    var grokStale: Bool { grokUpdated.map { Date().timeIntervalSince($0) > 1800 } ?? true }
 }
 
 // Keep the entire panel on the screen containing the status item, including
@@ -225,6 +350,23 @@ struct ClaudeMascot: View {
         }
         .frame(width: 16 * unit, height: 10 * unit)
         .accessibilityLabel("Claude")
+    }
+}
+
+// Grok Bot mark for the panel: a filled circle with two slanted eyes cut
+// out, drawn in code in the text colour so it suits light and dark mode.
+struct GrokMark: View {
+    var size: CGFloat = 20
+    var body: some View {
+        Canvas { context, canvas in
+            let rect = CGRect(origin: .zero, size: canvas)
+            context.fill(Path(ellipseIn: rect), with: .foreground)
+            context.blendMode = .destinationOut
+            for eye in grokEyes { context.fill(Path(grokEyePath(eye, in: rect)), with: .color(.black)) }
+        }
+        .frame(width: size, height: size)
+        .frame(width: 32, height: 20)
+        .accessibilityLabel("Grok Bot")
     }
 }
 
@@ -300,6 +442,7 @@ struct QuotaPanel: View {
                             .font(.system(size: 11)).foregroundStyle(.orange)
                             .padding(.horizontal, 22).fixedSize(horizontal: false, vertical: true)
                     }
+                    if model.grok != nil || model.grokError != nil { grokSection }
                 }.padding(.bottom, 10).reportsPanelHeight()
             }.scrollIndicators(.hidden)
             HStack(spacing: 7) {
@@ -331,6 +474,75 @@ struct QuotaPanel: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
+    }
+    // Grok Bot: weekly remaining and where the week's usage went.
+    @ViewBuilder private var grokSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Rectangle().fill(.primary.opacity(0.08)).frame(height: 0.5).padding(.horizontal, 22).padding(.top, 4)
+            HStack(spacing: 8) {
+                GrokMark()
+                Text("Grok Bot").font(.system(size: 14, weight: .semibold))
+                Spacer()
+                if let plan = model.grok?.plan {
+                    Text(plan)
+                        .font(.system(size: 10, weight: .semibold))
+                        .padding(.horizontal, 9).padding(.vertical, 5)
+                        .background(.primary.opacity(0.07), in: Capsule())
+                }
+                Button(action: { NSWorkspace.shared.open(URL(string: "https://cursor.com/v2/billing?host=desktop")!) }) {
+                    Image(systemName: "arrow.up.right").font(.system(size: 10)).frame(width: 22, height: 22)
+                }.buttonStyle(.plain).foregroundStyle(.secondary).help("Open Grok Bot billing")
+            }.padding(.horizontal, 22)
+            if let grok = model.grok {
+                HStack(alignment: .top, spacing: 20) {
+                    primaryMetric(grok.window, single: false)
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text("Grok Bot share").font(.system(size: 11)).foregroundStyle(.secondary)
+                        HStack(alignment: .firstTextBaseline, spacing: 1) {
+                            Text(model.grokBreakdown.map { "\(Int(($0.total * 100).rounded()))" } ?? "–")
+                                .font(.system(size: 38, weight: .semibold)).tracking(-2)
+                            Text("%").font(.system(size: 20, weight: .medium)).foregroundStyle(.secondary)
+                        }.monospacedDigit()
+                        Text("of the weekly limit; the rest went to other apps")
+                            .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }.padding(.horizontal, 22).opacity(model.grokStale ? 0.5 : 1)
+                if let breakdown = model.grokBreakdown, breakdown.total > 0 {
+                    VStack(spacing: 8) {
+                        disclosure("By source", id: "grok-sources", summary: "You \(percentText(breakdown.you))") {
+                            sourceRows(breakdown)
+                            miniBars(breakdown.days, color: .primary, percent: true)
+                            footnote("Share of the weekly limit · this period")
+                        }
+                    }.padding(.horizontal, 10)
+                }
+            }
+            if let error = model.grokError, model.grok == nil || model.grokStale {
+                Label(error, systemImage: "exclamationmark.circle")
+                    .font(.system(size: 11)).foregroundStyle(.orange)
+                    .padding(.horizontal, 22).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+    private func percentText(_ fraction: Double) -> String {
+        let value = fraction * 100
+        return value.formatted(.number.precision(.fractionLength(value < 10 ? 0...1 : 0...0))) + "%"
+    }
+    private func sourceRows(_ breakdown: GrokBreakdown) -> some View {
+        let rows = [("You", breakdown.you, Color.blue), ("Routines", breakdown.routines, Color.orange), ("Bot-to-Bot", breakdown.botToBot, Color.teal)]
+        return VStack(spacing: 7) {
+            ForEach(rows, id: \.0) { row in
+                HStack(spacing: 8) {
+                    Circle().fill(row.2).frame(width: 6, height: 6)
+                    Text(row.0).font(.system(size: 11)).frame(width: 80, alignment: .leading)
+                    GeometryReader { geometry in
+                        Capsule().fill(row.2.opacity(0.75)).frame(width: max(3, geometry.size.width * row.1))
+                    }.frame(height: 5)
+                    Text(percentText(row.1)).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary)
+                        .frame(width: 44, alignment: .trailing)
+                }
+            }
+        }
     }
     private func footnote(_ text: String) -> some View {
         Text(text).font(.system(size: 9)).foregroundStyle(.secondary)
@@ -370,13 +582,13 @@ struct QuotaPanel: View {
         }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
             .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 14))
     }
-    private func miniBars(_ days: [DailyActivity], color: Color) -> some View {
-        let maximum = max(days.map(\.value).max() ?? 0, 1)
+    private func miniBars(_ days: [DailyActivity], color: Color, percent: Bool = false) -> some View {
+        let maximum = max(days.map(\.value).max() ?? 0, percent ? 0.0001 : 1)
         return HStack(alignment: .bottom, spacing: 4) {
             ForEach(days) { day in
                 RoundedRectangle(cornerRadius: 2).fill(color.opacity(day.value > 0 ? 0.65 : 0.12))
                     .frame(maxWidth: .infinity).frame(height: max(2, 32 * day.value / maximum))
-                    .help("\(day.date): \(compactCount(day.value)) tokens")
+                    .help(percent ? "\(day.date): \(percentText(day.value)) of the weekly limit" : "\(day.date): \(compactCount(day.value)) tokens")
             }
         }.frame(height: 34).accessibilityLabel("Daily activity")
     }
@@ -446,6 +658,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var backoff: TimeInterval = 0
     private static let cacheKey = "lastUsage"
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.migrateFromClaudeQuota()
         NSApp.setActivationPolicy(.accessory)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.imagePosition = .imageOnly
@@ -481,11 +694,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
         setUpOpenAtLogin()
         setUpAlerts()
+        applyDisplayMode()
         loadCachedUsage()
+        loadCachedGrok()
         NotificationCenter.default.addObserver(self, selector: #selector(screenChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         refresh()
         DispatchQueue.main.async { [weak self] in self?.showPanel() }
         Timer.scheduledTimer(withTimeInterval: 180, repeats: true) { [weak self] _ in self?.refresh() }
+    }
+    // Brim was called ClaudeQuota (id.septian.claudequota). On the first run,
+    // carry over its saved usage numbers and choices. Open at login is not
+    // copied, so Brim registers its own login item.
+    private static func migrateFromClaudeQuota() {
+        let defaults = UserDefaults.standard, key = "migratedFromClaudeQuota"
+        guard !defaults.bool(forKey: key), let old = UserDefaults(suiteName: "id.septian.claudequota") else { return }
+        defaults.set(true, forKey: key)
+        for name in [cacheKey, grokCacheKey, alertsKey, sentAlertsKey, displayKey] where defaults.object(forKey: name) == nil {
+            if let value = old.object(forKey: name) { defaults.set(value, forKey: name) }
+        }
     }
     // Open at login uses the system login item for this app. It is turned on
     // once on first launch; afterwards the switch in the panel decides.
@@ -513,7 +739,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         alerts.target = self
         alerts.state = alertsEnabled ? .on : .off
         menu.addItem(alerts)
+        if PrivateTouchBar.isAvailable {
+            menu.addItem(.separator())
+            let header = NSMenuItem(title: "Show usage in", action: nil, keyEquivalent: "")
+            header.isEnabled = false
+            menu.addItem(header)
+            for (title, action, on) in [("Menu bar", #selector(showInMenuBar), !showInTouchBar),
+                                        ("Touch Bar", #selector(showInTouchBarSelected), showInTouchBar && display == "touchBar"),
+                                        ("Touch Bar, simple", #selector(showInTouchBarSimple), showInTouchBar && display == "touchBarSimple")] {
+                let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+                item.target = self
+                item.state = on ? .on : .off
+                item.indentationLevel = 1
+                menu.addItem(item)
+            }
+        }
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+    // Where usage shows: the menu bar (default) or the whole Touch Bar.
+    private static let displayKey = "showIn"
+    private var display: String { UserDefaults.standard.string(forKey: Self.displayKey) ?? "menuBar" }
+    private var showInTouchBar: Bool { display.hasPrefix("touchBar") && PrivateTouchBar.isAvailable }
+    private lazy var usageBar = UsageTouchBar(open: { [weak self] in self?.togglePopover() })
+    private func applyDisplayMode() {
+        statusItem.isVisible = !showInTouchBar
+        usageBar.simple = display == "touchBarSimple"
+        if showInTouchBar { usageBar.show() } else { usageBar.hide() }
+        updateMenuBar()
+    }
+    @objc private func showInMenuBar() { setDisplay("menuBar") }
+    @objc private func showInTouchBarSelected() { setDisplay("touchBar") }
+    @objc private func showInTouchBarSimple() { setDisplay("touchBarSimple") }
+    private func setDisplay(_ value: String) {
+        UserDefaults.standard.set(value, forKey: Self.displayKey)
+        applyDisplayMode()
+        if panel.isVisible { positionPanel() }
     }
     // Alerts are on by default; the choice is kept in preferences.
     private static let alertsKey = "usageAlerts", sentAlertsKey = "sentAlerts"
@@ -528,18 +788,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         UserDefaults.standard.set(!alertsEnabled, forKey: Self.alertsKey)
         setUpAlerts()
         if alertsEnabled, let snapshot = model.snapshot { checkAlerts(snapshot) }
+        if alertsEnabled, let grok = model.grok { checkAlerts([grok.window], service: "Grok Bot", prefix: "grok-") }
     }
-    private func checkAlerts(_ snapshot: QuotaSnapshot) {
+    private func checkAlerts(_ snapshot: QuotaSnapshot) { checkAlerts(snapshot.groups.flatMap(\.windows), service: "Claude", prefix: "") }
+    // prefix keeps each service's periods apart (Claude and Grok Bot both have weekly windows).
+    private func checkAlerts(_ windows: [QuotaWindow], service: String, prefix: String) {
         guard alertsEnabled, canNotify else { return }
         var sent = UserDefaults.standard.dictionary(forKey: Self.sentAlertsKey) as? [String: Int] ?? [:]
-        for alert in dueAlerts(snapshot.groups.flatMap(\.windows), sent: sent) {
-            sent[alert.key] = alert.threshold
-            let text = alertText(alert.window)
+        let mine = sent.filter { $0.key.hasPrefix(prefix) && (prefix.isEmpty ? !$0.key.hasPrefix("grok-") : true) }
+            .reduce(into: [String: Int]()) { $0[String($1.key.dropFirst(prefix.count))] = $1.value }
+        for alert in dueAlerts(windows, sent: mine) {
+            sent[prefix + alert.key] = alert.threshold
+            let text = alertText(alert.window, service: service)
             let content = UNMutableNotificationContent()
             content.title = text.title
             content.body = text.body
             content.sound = .default
-            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "\(alert.key)-\(alert.threshold)", content: content, trigger: nil))
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "\(prefix)\(alert.key)-\(alert.threshold)", content: content, trigger: nil))
         }
         // Forget periods that reset more than 8 days ago.
         let oldest = Int(Date().addingTimeInterval(-8 * 86400).timeIntervalSince1970 / 600)
@@ -597,10 +862,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if panel.isVisible { panel.orderOut(nil) }
         else { showPanel() }
     }
-    private func showUsage(_ snapshot: QuotaSnapshot, stale: Bool) {
-        statusItem.button?.image = menuBarImage(remaining: snapshot.menuRemaining, stale: stale)
-        statusItem.button?.setAccessibilityLabel(snapshot.menuRemaining.map { "Claude, \($0) percent left in 5 hours" } ?? "Claude usage")
-        statusItem.button?.toolTip = "Claude · " + snapshot.groups.flatMap { group in group.windows.map { "\($0.label): \($0.remaining)% left" } }.joined(separator: "\n")
+    private func showUsage(_ snapshot: QuotaSnapshot, stale: Bool) { updateMenuBar() }
+    // Claude ring first; the Grok Bot ring appears once Grok Bot usage is known.
+    private func updateMenuBar() {
+        let claude = model.snapshot?.menuRemaining
+        // One-colour logos in a template image, so macOS draws the whole
+        // indicator in the menu bar's own colour, like its system icons.
+        var rings = [MenuRing(remaining: claude, stale: model.stale || claude == nil, logo: claudeMascotImage(height: 8.5, template: true))]
+        var labels = [claude.map { "Claude, \($0) percent left in 5 hours" } ?? "Claude usage"]
+        var tips = [model.error ?? ("Claude · " + (model.snapshot?.groups.flatMap { group in group.windows.map { "\($0.label): \($0.remaining)% left" } }.joined(separator: ", ") ?? "no data"))]
+        if let grok = model.grok {
+            rings.append(MenuRing(remaining: grok.window.remaining, stale: grokStale, logo: grokMarkImage(size: 11)))
+            labels.append("Grok Bot, \(grok.window.remaining) percent left this week")
+            tips.append(model.grokError.flatMap { grokStale ? $0 : nil } ?? "Grok Bot · Weekly: \(grok.window.remaining)% left. \(resetPhrase(grok.window)).")
+        }
+        statusItem.button?.image = menuBarImage(rings: rings)
+        if showInTouchBar {
+            usageBar.update(claude: model.snapshot?.groups.first?.windows.first, claudeStale: model.stale || claude == nil,
+                            grok: model.grok?.window, grokStale: grokStale)
+        }
+        statusItem.button?.setAccessibilityLabel(labels.joined(separator: "; "))
+        statusItem.button?.toolTip = tips.joined(separator: "\n")
     }
     // Shows a usage response and remembers it (usage numbers only, never the
     // login) so a restart shows numbers right away.
@@ -637,6 +919,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var currentPlan: String { (try? Self.readClaudeLogin().plan) ?? model.snapshot?.plan ?? "Claude" }
     private func refresh(force: Bool = false) {
         refreshInsights()
+        refreshGrok(force: force)
         guard !model.loading else { return }
         // 1. Newer numbers from Claude Code's own copy: free, no request.
         if let local = Self.readClaudeCodeUsage(), local.date > (model.updated ?? .distantPast) {
@@ -678,8 +961,96 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private func markStale(_ message: String) {
         model.error = message
         model.stale = true
-        if let snapshot = model.snapshot { showUsage(snapshot, stale: true) }
-        statusItem.button?.toolTip = message
+        updateMenuBar()
+    }
+    // Grok Bot: numbers older than 30 minutes are shown faded.
+    private static let grokCacheKey = "lastGrokUsage"
+    private var grokStale: Bool { model.grokStale }
+    // Usage numbers only are kept (never the login), so a restart shows them.
+    private func applyGrok(json data: Data, breakdown: Data?, date: Date) {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let usage = GrokUsage.parse(json) else { return }
+        model.grok = usage
+        model.grokUpdated = date
+        model.grokError = nil
+        var cache: [String: Any] = ["date": date]
+        let kept = json.filter { ["usagePercent", "nextResetTimestampUtc", "grokPlanLabel", "cursorPlanName", "currentPeriodStart"].contains($0.key) }
+        cache["json"] = try? JSONSerialization.data(withJSONObject: kept)
+        if let breakdown, let parsed = (try? JSONSerialization.jsonObject(with: breakdown) as? [String: Any]).flatMap({ GrokBreakdown.parse($0) }) {
+            model.grokBreakdown = parsed
+            cache["breakdown"] = breakdown
+        }
+        UserDefaults.standard.set(cache, forKey: Self.grokCacheKey)
+        updateMenuBar()
+        checkAlerts([usage.window], service: "Grok Bot", prefix: "grok-")
+        if panel.isVisible { positionPanel() }
+    }
+    private func loadCachedGrok() {
+        guard let saved = UserDefaults.standard.dictionary(forKey: Self.grokCacheKey),
+              let data = saved["json"] as? Data, let date = saved["date"] as? Date else { return }
+        applyGrok(json: data, breakdown: saved["breakdown"] as? Data, date: date)
+    }
+    private func refreshGrok(force: Bool) {
+        guard !model.grokLoading else { return }
+        let age = model.grokUpdated.map { Date().timeIntervalSince($0) } ?? .infinity
+        if age < 300 && !force { return }
+        model.grokLoading = true
+        Task { @MainActor [weak self] in
+            let result = await Self.fetchGrok()
+            guard let self else { return }
+            self.model.grokLoading = false
+            switch result {
+            case .success(let data): self.applyGrok(json: data.status, breakdown: data.breakdown, date: Date())
+            case .failure(let error):
+                self.model.grokError = error.localizedDescription
+                self.updateMenuBar()
+            }
+        }
+    }
+    // Grok Bot shares the Cursor login saved in the Keychain. Like the Claude
+    // login, it is only read: never refreshed, logged or stored.
+    private static func readGrokToken() throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        process.arguments = ["find-generic-password", "-s", "cursor-access-token", "-w"]
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { throw failure("Open Grok Bot to sign in.") }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0,
+              let token = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty else {
+            throw failure("Open Grok Bot to sign in.")
+        }
+        return token
+    }
+    private static func grokRequest(_ method: String, token: String) -> URLRequest {
+        var request = URLRequest(url: URL(string: "https://api2.cursor.sh/aiserver.v1.DashboardService/\(method)")!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.httpBody = Data("{}".utf8)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("1", forHTTPHeaderField: "Connect-Protocol-Version")
+        return request
+    }
+    private static func fetchGrok() async -> Result<(status: Data, breakdown: Data?), Error> {
+        do {
+            let token = try readGrokToken()
+            // The split by source is extra; the weekly number works without it.
+            async let split = try? URLSession.shared.data(for: grokRequest("GetGrokBotUsageBreakdown", token: token))
+            let (data, response) = try await URLSession.shared.data(for: grokRequest("GetSandUsageStatus", token: token))
+            switch (response as? HTTPURLResponse)?.statusCode {
+            case 200: break
+            case 401, 403: throw failure("Grok Bot session expired. Open Grok Bot to sign in again.")
+            default: throw failure("Could not refresh Grok Bot usage. Try again shortly.")
+            }
+            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  GrokUsage.parse(json) != nil else { throw failure("Could not read Grok Bot usage.") }
+            let breakdown = await split
+            return .success((data, (breakdown?.1 as? HTTPURLResponse)?.statusCode == 200 ? breakdown?.0 : nil))
+        } catch { return .failure(error) }
     }
     private func refreshInsights() {
         guard !model.insightsLoading else { return }
@@ -751,7 +1122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return .success((QuotaSnapshot.parse(json, plan: login.plan), data))
         } catch { return .failure(error) }
     }
-    private static func failure(_ message: String) -> NSError { NSError(domain: "ClaudeQuota", code: 1, userInfo: [NSLocalizedDescriptionKey: message]) }
+    private static func failure(_ message: String) -> NSError { NSError(domain: "Brim", code: 1, userInfo: [NSLocalizedDescriptionKey: message]) }
 }
 
 let appDelegate = AppDelegate()
