@@ -1,0 +1,20 @@
+Sources/Brim/main.swift
+  s_e74d4bb81c3760::t_935d7e827e66de 405-407,483-484,494-496,499-500,503-504,506-517,519-521,524-526
+  s_e74d4bb81c3760::t_9ae22b32af149b 498,501-502
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "74f053becb0e7c6ccbb51fe72b8b61d357b46777",
+  "prompts": {},
+  "sessions": {
+    "s_e74d4bb81c3760": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "232768c7-d19f-4373-b474-2707554b2db7",
+        "model": "unknown"
+      },
+      "human_author": "septianwidar <septian@hypefast.id>"
+    }
+  }
+}
