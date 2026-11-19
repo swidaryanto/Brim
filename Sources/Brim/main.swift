@@ -376,7 +376,6 @@ struct QuotaPanel: View {
     let quit: () -> Void
     var heightChanged: (CGFloat) -> Void = { _ in }
     var showSettings: () -> Void = {}
-    @State private var expanded: Set<String> = []
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     var body: some View {
@@ -403,36 +402,9 @@ struct QuotaPanel: View {
                             Text("No usage window reported.")
                                 .font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 22)
                         }
-                        VStack(spacing: 8) {
-                            ForEach(Array(snapshot.groups.dropFirst().enumerated()), id: \.offset) { index, group in
-                                disclosure(group.name, id: "limits-\(index)", summary: group.windows.map { "\($0.remaining)%" }.joined(separator: " / ")) {
-                                    ForEach(Array(group.windows.enumerated()), id: \.offset) { _, window in additionalRow(window) }
-                                }
-                            }
-                            // Local Claude Code statistics (this Mac only).
-                            if let stats = model.insights.stats, !stats.isEmpty {
-                                disclosure("Activity", id: "activity", summary: "\(compactCount(stats.today)) today" + (stats.streak > 0 ? " · \(stats.streak)d" : "")) {
-                                    HStack {
-                                        smallMetric("Tokens · 7 days", value: compactCount(stats.week))
-                                        smallMetric("Current streak", value: stats.streak == 1 ? "1 day" : "\(stats.streak) days")
-                                    }
-                                    miniBars(stats.days, color: .primary)
-                                    footnote("Last 28 days · this Mac, Claude Code only")
-                                }
-                                if !stats.models.isEmpty {
-                                    disclosure("Models", id: "models", summary: stats.models[0].name) {
-                                        shareRows(Array(stats.models.prefix(4)), color: ClaudeMascot.orange)
-                                        footnote("Tokens · last 7 days")
-                                    }
-                                }
-                                if !stats.projects.isEmpty {
-                                    disclosure("Projects", id: "projects", summary: stats.projects[0].name) {
-                                        shareRows(Array(stats.projects.prefix(5)), color: .primary)
-                                        footnote("Tokens · last 7 days")
-                                    }
-                                }
-                            }
-                        }.padding(.horizontal, 10)
+                        // One compact list: other limits, then local Claude Code
+                        // stats (this Mac only). Summary only, no dropdowns.
+                        infoList(claudeRows(snapshot))
                     } else if model.error == nil {
                         HStack { ProgressView().controlSize(.small); Text("Loading usage…") }
                             .font(.system(size: 12)).padding(22)
@@ -508,13 +480,8 @@ struct QuotaPanel: View {
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }.padding(.horizontal, 22).opacity(model.grokStale ? 0.5 : 1)
                 if let breakdown = model.grokBreakdown, breakdown.total > 0 {
-                    VStack(spacing: 8) {
-                        disclosure("By source", id: "grok-sources", summary: "You \(percentText(breakdown.you))") {
-                            sourceRows(breakdown)
-                            miniBars(breakdown.days, color: .primary, percent: true)
-                            footnote("Share of the weekly limit · this period")
-                        }
-                    }.padding(.horizontal, 10)
+                    infoList([("You", percentText(breakdown.you)), ("Routines", percentText(breakdown.routines)),
+                              ("Bot-to-Bot", percentText(breakdown.botToBot))])
                 }
             }
             if let error = model.grokError, model.grok == nil || model.grokStale {
@@ -524,73 +491,39 @@ struct QuotaPanel: View {
             }
         }
     }
+    private func claudeRows(_ snapshot: QuotaSnapshot) -> [(String, String)] {
+        var rows = snapshot.groups.dropFirst().map { group in
+            (group.name, group.windows.map { "\($0.remaining)%" }.joined(separator: " / "))
+        }
+        // Always shown, so the row never vanishes while the logs are scanned.
+        if let stats = model.insights.stats, !stats.isEmpty {
+            rows.append(("Activity", "\(compactCount(stats.today)) today" + (stats.streak > 0 ? " · \(stats.streak)d streak" : "")))
+        } else {
+            rows.append(("Activity", model.insightsLoading || model.insightsUpdated == nil ? "Loading…" : "No activity yet"))
+        }
+        return rows
+    }
+    // Compact rows in one rounded group: name left, value right, hairlines between.
+    @ViewBuilder private func infoList(_ rows: [(String, String)]) -> some View {
+        if !rows.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                    if index > 0 { Rectangle().fill(.primary.opacity(0.07)).frame(height: 0.5) }
+                    HStack(spacing: 8) {
+                        Text(row.0).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text(row.1).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                    }.padding(.vertical, 7)
+                }
+            }.padding(.horizontal, 12)
+                .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
+                .padding(.horizontal, 14)
+        }
+    }
     private func percentText(_ fraction: Double) -> String {
         let value = fraction * 100
         return value.formatted(.number.precision(.fractionLength(value < 10 ? 0...1 : 0...0))) + "%"
-    }
-    private func sourceRows(_ breakdown: GrokBreakdown) -> some View {
-        let rows = [("You", breakdown.you, Color.blue), ("Routines", breakdown.routines, Color.orange), ("Bot-to-Bot", breakdown.botToBot, Color.teal)]
-        return VStack(spacing: 7) {
-            ForEach(rows, id: \.0) { row in
-                HStack(spacing: 8) {
-                    Circle().fill(row.2).frame(width: 6, height: 6)
-                    Text(row.0).font(.system(size: 11)).frame(width: 80, alignment: .leading)
-                    GeometryReader { geometry in
-                        Capsule().fill(row.2.opacity(0.75)).frame(width: max(3, geometry.size.width * row.1))
-                    }.frame(height: 5)
-                    Text(percentText(row.1)).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary)
-                        .frame(width: 44, alignment: .trailing)
-                }
-            }
-        }
-    }
-    private func footnote(_ text: String) -> some View {
-        Text(text).font(.system(size: 9)).foregroundStyle(.secondary)
-    }
-    // Name, a bar for its share of the largest row, and its token count.
-    private func shareRows(_ rows: [ShareRow], color: Color) -> some View {
-        let largest = max(rows.first?.tokens ?? 1, 1)
-        return VStack(spacing: 7) {
-            ForEach(rows) { row in
-                HStack(spacing: 8) {
-                    Text(row.name).font(.system(size: 11)).lineLimit(1).truncationMode(.middle)
-                        .frame(width: 104, alignment: .leading)
-                    GeometryReader { geometry in
-                        Capsule().fill(color.opacity(0.7))
-                            .frame(width: max(3, geometry.size.width * row.tokens / largest))
-                    }.frame(height: 5)
-                    Text(compactCount(row.tokens)).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary)
-                        .frame(width: 44, alignment: .trailing)
-                }
-            }
-        }
-    }
-    private func disclosure<Content: View>(_ title: String, id: String, summary: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Button {
-                if expanded.contains(id) { expanded.remove(id) } else { expanded.insert(id) }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(title).font(.system(size: title.count > 24 ? 10 : 12, weight: .medium)).lineLimit(1)
-                    Spacer(minLength: 4)
-                    Text(summary).font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
-                    Image(systemName: expanded.contains(id) ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 8, weight: .semibold)).foregroundStyle(.secondary)
-                }.frame(maxWidth: .infinity).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityValue(expanded.contains(id) ? "Expanded" : "Collapsed")
-            if expanded.contains(id) { content() }
-        }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
-            .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 14))
-    }
-    private func miniBars(_ days: [DailyActivity], color: Color, percent: Bool = false) -> some View {
-        let maximum = max(days.map(\.value).max() ?? 0, percent ? 0.0001 : 1)
-        return HStack(alignment: .bottom, spacing: 4) {
-            ForEach(days) { day in
-                RoundedRectangle(cornerRadius: 2).fill(color.opacity(day.value > 0 ? 0.65 : 0.12))
-                    .frame(maxWidth: .infinity).frame(height: max(2, 32 * day.value / maximum))
-                    .help(percent ? "\(day.date): \(percentText(day.value)) of the weekly limit" : "\(day.date): \(compactCount(day.value)) tokens")
-            }
-        }.frame(height: 34).accessibilityLabel("Daily activity")
     }
     private func primaryMetric(_ window: QuotaWindow, single: Bool) -> some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -604,18 +537,6 @@ struct QuotaPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
-    private func additionalRow(_ window: QuotaWindow) -> some View {
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(window.label).font(.system(size: 11)).foregroundStyle(.secondary)
-                Text(resetText(window)).font(.system(size: 9)).foregroundStyle(.secondary)
-            }.frame(width: 110, alignment: .leading)
-            meter(window, color: scheme == .dark ? Color(red: 0.73, green: 0.65, blue: 0.98) : Color(red: 0.43, green: 0.31, blue: 0.72), height: 18)
-            Text("\(window.remaining)%").font(.system(size: 20, weight: .semibold)).monospacedDigit()
-                .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-                .frame(width: 62, alignment: .trailing)
-        }.padding(.vertical, 9)
-    }
     private func meter(_ window: QuotaWindow, color: Color, height: CGFloat) -> some View {
         GeometryReader { geometry in
             HStack(spacing: 3) {
@@ -627,12 +548,6 @@ struct QuotaPanel: View {
         }.frame(height: height).accessibilityLabel("\(window.remaining) percent remaining")
     }
     private func resetText(_ window: QuotaWindow) -> String { resetPhrase(window) }
-    private func smallMetric(_ label: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.system(size: 10)).foregroundStyle(.secondary)
-            Text(value).font(.system(size: 15, weight: .medium)).monospacedDigit()
-        }.frame(maxWidth: .infinity, alignment: .leading)
-    }
 }
 
 final class QuotaHostingView: NSHostingView<QuotaPanel> {
