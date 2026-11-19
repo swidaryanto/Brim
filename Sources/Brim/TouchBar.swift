@@ -5,7 +5,8 @@ import CoreAudio
 // Touch Bar mode, in the style of Pock: the whole Touch Bar is ours, over
 // every app. Left to right: esc, a usage chip per service (logo, % left,
 // reset time and a thin meter; tap opens the panel), what is playing when
-// macOS shares it, an animated play/pause button, brightness and volume meters, and a button
+// macOS shares it, an animated play/pause button, brightness and volume (one icon each:
+// slide on it to change, tap for a slider), and a button
 // that hands the Touch Bar back to the front app (a
 // mascot button in the Control Strip brings this bar back).
 //
@@ -198,6 +199,12 @@ enum SystemControls {
     }
 }
 
+// Touch Bar palette. The bar follows the system appearance: white ink on
+// the dark bar, near-black ink on the light one.
+func touchBarIsLight() -> Bool { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua }
+func touchBarInk() -> NSColor { touchBarIsLight() ? NSColor(white: 0.1, alpha: 1) : .white }
+let touchBarCyan = NSColor(red: 0.45, green: 0.86, blue: 0.98, alpha: 1)
+
 // A usage chip: logo, then "83%" with the reset time beside it and a thin
 // meter below in the service's colour. The % turns amber at 20% left and
 // red at 10%.
@@ -212,9 +219,10 @@ func usageChipImage(logo: NSImage, window: QuotaWindow?, accent: NSColor, stale:
         return date.formatted(.dateTime.day().month(.abbreviated))
     } ?? ""
     let remaining = window?.remaining ?? 100
-    let tint: NSColor = remaining <= 10 ? .systemRed : remaining <= 20 ? .systemOrange : .white
+    let ink = touchBarInk()
+    let tint: NSColor = remaining <= 10 ? .systemRed : remaining <= 20 ? .systemOrange : ink
     let big: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .regular), .foregroundColor: tint]
-    let small: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .medium), .foregroundColor: NSColor.white.withAlphaComponent(0.55)]
+    let small: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .medium), .foregroundColor: ink.withAlphaComponent(0.55)]
     let percentSize = (percent as NSString).size(withAttributes: big), resetSize = (reset as NSString).size(withAttributes: small)
     let textWidth = max(44, ceil(percentSize.width + (reset.isEmpty ? 0 : 5 + resetSize.width)))
     let logoWidth = logo.size.width
@@ -228,7 +236,7 @@ func usageChipImage(logo: NSImage, window: QuotaWindow?, accent: NSColor, stale:
             (reset as NSString).draw(at: NSPoint(x: x + percentSize.width + 5, y: 4 + percentSize.height - resetSize.height - 1), withAttributes: small)
         }
         let track = NSRect(x: x, y: 22, width: textWidth, height: 3)
-        NSColor.white.withAlphaComponent(0.18 * alpha).setFill()
+        ink.withAlphaComponent(0.18 * alpha).setFill()
         NSBezierPath(roundedRect: track, xRadius: 1.5, yRadius: 1.5).fill()
         let fraction = CGFloat(max(0, min(100, remaining))) / 100
         if fraction > 0, window != nil {
@@ -243,21 +251,28 @@ func usageChipImage(logo: NSImage, window: QuotaWindow?, accent: NSColor, stale:
 // A thin level meter in the usage chips' style, with no bezel. Sliding a
 // finger along it sets the level (0-1).
 // Simple style: the logo and a vertical gauge, like a battery standing up.
-// Grey outline, cyan fill for the % left; amber at 20% left, red at 10%.
+// Dark bar: grey outline. Light bar: solid near-black body. Cyan fill for
+// the % left; amber at 20% left, red at 10%.
 func compactChipImage(logo: NSImage, window: QuotaWindow?, stale: Bool) -> NSImage {
     let gauge = NSSize(width: 13, height: 25), gap: CGFloat = 8
+    let light = touchBarIsLight()
     let size = NSSize(width: logo.size.width + gap + gauge.width, height: 30)
     return NSImage(size: size, flipped: true) { _ in
         let alpha: CGFloat = stale ? 0.45 : 1
         logo.draw(in: NSRect(x: 0, y: (30 - logo.size.height) / 2, width: logo.size.width, height: logo.size.height),
                   from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: true, hints: nil)
         let frame = NSRect(x: logo.size.width + gap, y: (30 - gauge.height) / 2, width: gauge.width, height: gauge.height)
-        let outline = NSBezierPath(roundedRect: frame.insetBy(dx: 0.75, dy: 0.75), xRadius: 4, yRadius: 4)
-        outline.lineWidth = 1.5
-        NSColor(white: 0.6, alpha: alpha).setStroke()
-        outline.stroke()
+        if light {
+            NSColor(white: 0.13, alpha: alpha).setFill()
+            NSBezierPath(roundedRect: frame, xRadius: 4, yRadius: 4).fill()
+        } else {
+            let outline = NSBezierPath(roundedRect: frame.insetBy(dx: 0.75, dy: 0.75), xRadius: 4, yRadius: 4)
+            outline.lineWidth = 1.5
+            NSColor(white: 0.6, alpha: alpha).setStroke()
+            outline.stroke()
+        }
         let remaining = max(0, min(100, window?.remaining ?? 0))
-        let fill: NSColor = remaining <= 10 ? .systemRed : remaining <= 20 ? .systemOrange : NSColor(red: 0.45, green: 0.86, blue: 0.98, alpha: 1)
+        let fill: NSColor = remaining <= 10 ? .systemRed : remaining <= 20 ? .systemOrange : touchBarCyan
         let inner = frame.insetBy(dx: 3, dy: 3)
         if window != nil, remaining > 0 {
             let height = max(2, inner.height * CGFloat(remaining) / 100)
@@ -271,6 +286,7 @@ func compactChipImage(logo: NSImage, window: QuotaWindow?, stale: Bool) -> NSIma
 final class MeterView: NSView {
     var value: Float = 0 { didSet { needsDisplay = true } }
     var onChange: (Float) -> Void = { _ in }
+    var onTouch: () -> Void = {}
     private let width: CGFloat
     init(width: CGFloat) {
         self.width = width
@@ -281,21 +297,209 @@ final class MeterView: NSView {
     override var intrinsicContentSize: NSSize { NSSize(width: width, height: 30) }
     override func draw(_ dirtyRect: NSRect) {
         let track = NSRect(x: 2, y: bounds.midY - 1.5, width: bounds.width - 4, height: 3)
-        NSColor.white.withAlphaComponent(0.18).setFill()
+        let ink = touchBarInk()
+        ink.withAlphaComponent(0.18).setFill()
         NSBezierPath(roundedRect: track, xRadius: 1.5, yRadius: 1.5).fill()
         let fill = NSRect(x: track.minX, y: track.minY, width: max(3, track.width * CGFloat(max(0, min(1, value)))), height: 3)
-        NSColor.white.setFill()
+        ink.setFill()
         NSBezierPath(roundedRect: fill, xRadius: 1.5, yRadius: 1.5).fill()
         // A small knob at the current level.
         NSBezierPath(ovalIn: NSRect(x: fill.maxX - 4, y: bounds.midY - 4, width: 8, height: 8)).fill()
     }
     private func set(_ touch: NSTouch) {
         let x = touch.location(in: self).x
-        value = Float(max(0, min(1, (x - 2) / (bounds.width - 4))))
-        onChange(value)
+        onChange(Float(max(0, min(1, (x - 2) / (bounds.width - 4)))))
+        onTouch()
     }
     override func touchesBegan(with event: NSEvent) { event.touches(matching: .began, in: self).first.map(set) }
     override func touchesMoved(with event: NSEvent) { event.touches(matching: .moved, in: self).first.map(set) }
+}
+
+private extension NSImage {
+    func with(_ change: (NSImage) -> Void) -> NSImage { change(self); return self }
+}
+
+// On-screen level HUD shown while brightness or volume changes from the
+// Touch Bar: icon, bar and %, near the bottom of the screen. Fades out
+// a moment after the last change.
+final class LevelHUD {
+    static let shared = LevelHUD()
+    private let panel: NSPanel
+    private let icon = NSImageView()
+    private let bar = HUDBar()
+    private let percent = NSTextField(labelWithString: "")
+    private var hideWork: DispatchWorkItem?
+    private init() {
+        let size = NSSize(width: 260, height: 52)
+        panel = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.level = .screenSaver
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.ignoresMouseEvents = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+        effect.material = .hudWindow
+        effect.state = .active
+        effect.blendingMode = .behindWindow
+        // The behind-window blur ignores layer clipping; a mask image is
+        // what rounds it (and the window's shadow).
+        effect.maskImage = NSImage(size: NSSize(width: 53, height: 53), flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 26, yRadius: 26).fill()
+            return true
+        }.with { $0.capInsets = NSEdgeInsets(top: 26, left: 26, bottom: 26, right: 26); $0.resizingMode = .stretch }
+        icon.symbolConfiguration = .init(pointSize: 17, weight: .semibold)
+        icon.contentTintColor = .labelColor
+        percent.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        percent.textColor = .labelColor
+        percent.alignment = .right
+        for view in [icon, bar, percent] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            effect.addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            icon.leadingAnchor.constraint(equalTo: effect.leadingAnchor, constant: 18),
+            icon.centerYAnchor.constraint(equalTo: effect.centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 26),
+            bar.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 10),
+            bar.centerYAnchor.constraint(equalTo: effect.centerYAnchor),
+            bar.heightAnchor.constraint(equalToConstant: 6),
+            percent.leadingAnchor.constraint(equalTo: bar.trailingAnchor, constant: 10),
+            percent.trailingAnchor.constraint(equalTo: effect.trailingAnchor, constant: -18),
+            percent.centerYAnchor.constraint(equalTo: effect.centerYAnchor),
+            percent.widthAnchor.constraint(equalToConstant: 38),
+        ])
+        panel.contentView = effect
+    }
+    func show(symbol: String, value: Float) {
+        icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        bar.value = CGFloat(max(0, min(1, value)))
+        percent.stringValue = "\(Int((max(0, min(1, value)) * 100).rounded()))%"
+        if let screen = NSScreen.main {
+            let frame = screen.visibleFrame
+            panel.setFrameOrigin(NSPoint(x: frame.midX - panel.frame.width / 2, y: frame.minY + frame.height * 0.12))
+        }
+        hideWork?.cancel()
+        if !panel.isVisible || panel.alphaValue < 1 {
+            panel.alphaValue = 1
+            panel.orderFrontRegardless()
+            panel.invalidateShadow()
+        }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            NSAnimationContext.runAnimationGroup({ $0.duration = 0.35; self.panel.animator().alphaValue = 0 }) {
+                if self.panel.alphaValue == 0 { self.panel.orderOut(nil) }
+            }
+        }
+        hideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4, execute: work)
+    }
+}
+private final class HUDBar: NSView {
+    var value: CGFloat = 0 { didSet { needsDisplay = true } }
+    override func draw(_ dirtyRect: NSRect) {
+        let radius = bounds.height / 2
+        NSColor.labelColor.withAlphaComponent(0.2).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+        guard value > 0 else { return }
+        NSColor.labelColor.setFill()
+        NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: max(bounds.height, bounds.width * value), height: bounds.height), xRadius: radius, yRadius: radius).fill()
+    }
+}
+
+// Brightness or volume in the Touch Bar. By default only one icon; touch it
+// and slide left or right to change the level (a full slide of the bar's
+// width covers about half the range). A tap without sliding opens the
+// slider beside the icon; it closes 4 seconds after the last touch.
+final class LevelControl: NSView {
+    var onChange: (Float) -> Void = { _ in }
+    var value: Float = 0 { didSet { meter.value = value; updateIcon() } }
+    var tint: NSColor = .white { didSet { icon.contentTintColor = tint; meter.needsDisplay = true } }
+    private let symbol: (Float) -> String
+    private let icon = NSImageView()
+    private let meter = MeterView(width: 90)
+    private var expanded = false
+    private var collapseWork: DispatchWorkItem?
+    private var start: (x: CGFloat, value: Float)?
+    private var slid = false
+    private static let iconWidth: CGFloat = 40
+
+    init(label: String, symbol: @escaping (Float) -> String) {
+        self.symbol = symbol
+        super.init(frame: NSRect(x: 0, y: 0, width: Self.iconWidth, height: 30))
+        allowedTouchTypes = [.direct]
+        icon.symbolConfiguration = .init(pointSize: 15, weight: .medium)
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        meter.translatesAutoresizingMaskIntoConstraints = false
+        meter.isHidden = true
+        addSubview(icon)
+        addSubview(meter)
+        NSLayoutConstraint.activate([
+            icon.centerXAnchor.constraint(equalTo: leadingAnchor, constant: Self.iconWidth / 2),
+            icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+            meter.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.iconWidth),
+            meter.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        meter.onChange = { [weak self] in self?.apply($0) }
+        meter.onTouch = { [weak self] in self?.scheduleCollapse() }
+        setAccessibilityRole(.slider)
+        setAccessibilityLabel(label)
+        updateIcon()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: Self.iconWidth + (expanded ? meter.intrinsicContentSize.width + 6 : 0), height: 30)
+    }
+    private func updateIcon() {
+        icon.image = NSImage(systemSymbolName: symbol(value), accessibilityDescription: nil)
+        setAccessibilityValue(Int((value * 100).rounded()))
+    }
+    private func apply(_ newValue: Float) {
+        value = max(0, min(1, newValue))
+        onChange(value)
+        LevelHUD.shared.show(symbol: symbol(value), value: value)
+    }
+    private func setExpanded(_ on: Bool) {
+        guard on != expanded else { return }
+        expanded = on
+        meter.isHidden = !on
+        invalidateIntrinsicContentSize()
+    }
+    private func scheduleCollapse() {
+        collapseWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.setExpanded(false) }
+        collapseWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
+    }
+    override func touchesBegan(with event: NSEvent) {
+        guard let touch = event.touches(matching: .began, in: self).first else { return }
+        start = (touch.location(in: self).x, value)
+        slid = false
+        icon.alphaValue = 0.6
+        collapseWork?.cancel()
+    }
+    override func touchesMoved(with event: NSEvent) {
+        guard let start, let touch = event.touches(matching: .moved, in: self).first else { return }
+        let dx = touch.location(in: self).x - start.x
+        if !slid, abs(dx) < 4 { return }
+        slid = true
+        apply(start.value + Float(dx / 160))
+    }
+    override func touchesEnded(with event: NSEvent) {
+        icon.alphaValue = 1
+        if !slid {
+            setExpanded(!expanded)
+            LevelHUD.shared.show(symbol: symbol(value), value: value)
+        }
+        start = nil
+        if expanded { scheduleCollapse() }
+    }
+    override func touchesCancelled(with event: NSEvent) {
+        icon.alphaValue = 1
+        start = nil
+        if expanded { scheduleCollapse() }
+    }
 }
 
 // Play/pause button that morphs between the two symbols: a pause icon while
@@ -304,6 +508,7 @@ final class PlayPauseView: NSView {
     var onTap: () -> Void = {}
     private(set) var playing = false
     private let symbol = NSImageView()
+    var tint: NSColor = .white { didSet { symbol.contentTintColor = tint } }
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: 40, height: 30))
         allowedTouchTypes = [.direct]
@@ -348,10 +553,14 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     private let claudeButton = UsageTouchBar.plainButton()
     private let grokButton = UsageTouchBar.plainButton()
     private let playingLabel = NSTextField(labelWithString: "")
-    private let brightnessMeter = MeterView(width: 64)
-    private let volumeMeter = MeterView(width: 64)
+    private let brightness = LevelControl(label: "Brightness") { _ in "sun.max.fill" }
+    private let volume = LevelControl(label: "Volume") { level in
+        level <= 0 ? "speaker.slash.fill" : level < 0.34 ? "speaker.wave.1.fill" : level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+    }
     private let playPause = PlayPauseView()
     private var clock: Timer?
+    private var tinted: [NSButton] = []
+    private var appearanceObservation: NSKeyValueObservation?
     private(set) var isShown = false
     private var minimized = false
     private var last: (claude: QuotaWindow?, claudeStale: Bool, grok: QuotaWindow?, grokStale: Bool) = (nil, true, nil, true)
@@ -364,22 +573,34 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
             button.action = #selector(openPanel)
         }
         for label in [playingLabel] {
-            label.textColor = NSColor.white.withAlphaComponent(0.7)
             label.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
             label.lineBreakMode = .byTruncatingTail
         }
         playingLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 170).isActive = true
-        brightnessMeter.onChange = { SystemControls.brightness = $0 }
+        brightness.onChange = { SystemControls.brightness = $0 }
         // Send play or pause to match the icon just shown.
         playPause.onTap = { [weak self] in
             guard let self else { return }
             SystemControls.send(self.playPause.playing ? .play : .pause)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.tick() }
         }
-        volumeMeter.onChange = { SystemControls.volume = $0 }
+        volume.onChange = { SystemControls.volume = $0 }
+        applyAppearance()
+        // Light or dark bar: recolour text, icons and meters, redraw the chips.
+        appearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.applyAppearance() }
+        }
         bar.delegate = self
         bar.defaultItemIdentifiers = [Self.escID, .fixedSpaceSmall, Self.claudeID, Self.grokID, .flexibleSpace,
-                                      Self.playingID, Self.mediaID, .fixedSpaceLarge, Self.brightnessID, .fixedSpaceSmall, Self.volumeID, .fixedSpaceSmall, Self.handBackID]
+                                      Self.playingID, Self.mediaID, .fixedSpaceSmall, Self.brightnessID, .fixedSpaceSmall, Self.volumeID, .fixedSpaceSmall, Self.handBackID]
+    }
+    private func applyAppearance() {
+        let ink = touchBarInk()
+        playingLabel.textColor = ink.withAlphaComponent(0.7)
+        playPause.tint = ink
+        for button in tinted { button.contentTintColor = ink }
+        for control in [brightness, volume] { control.tint = ink }
+        redrawChips()
     }
     private static func plainButton() -> NSButton {
         let button = NSButton(title: "", target: nil, action: nil)
@@ -403,13 +624,13 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         grokButton.isHidden = last.grok == nil
         grokButton.image = simple
             ? compactChipImage(logo: grokAppIconImage(size: 21), window: last.grok, stale: last.grokStale)
-            : usageChipImage(logo: grokAppIconImage(size: 20), window: last.grok, accent: .white, stale: last.grokStale)
+            : usageChipImage(logo: grokAppIconImage(size: 20), window: last.grok, accent: touchBarInk(), stale: last.grokStale)
         grokButton.setAccessibilityLabel(last.grok.map { "Grok Bot, \($0.remaining) percent left this week" } ?? "Grok Bot usage")
     }
     // Meters and what is playing, every 5 seconds while shown.
     private func tick() {
-        if let value = SystemControls.brightness { brightnessMeter.value = value }
-        if let value = SystemControls.volume { volumeMeter.value = SystemControls.muted ? 0 : value }
+        if let value = SystemControls.brightness { brightness.value = value }
+        if let value = SystemControls.volume { volume.value = SystemControls.muted ? 0 : value }
         SystemControls.nowPlaying { [weak self] title, playing in
             self?.playingLabel.stringValue = title ?? ""
             self?.playingLabel.isHidden = title == nil
@@ -450,33 +671,20 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     @objc private func handBack() { PrivateTouchBar.call("minimizeSystemModalTouchBar:", bar); minimized = true }
     @objc private func bringBack() { PrivateTouchBar.present(bar, trayID: Self.trayID); minimized = false; tick() }
     @objc private func openPanel() { open() }
-    // The icons beside each meter step it by a sixteenth, like the keyboard keys.
-    @objc private func brightnessDown() { step(brightnessMeter, by: -1 / 16) { SystemControls.brightness = $0 } }
-    @objc private func brightnessUp() { step(brightnessMeter, by: 1 / 16) { SystemControls.brightness = $0 } }
-    @objc private func volumeDown() { step(volumeMeter, by: -1 / 16) { SystemControls.volume = $0 } }
-    @objc private func volumeUp() { step(volumeMeter, by: 1 / 16) { SystemControls.volume = $0 } }
-    private func step(_ meter: MeterView, by amount: Float, apply: (Float) -> Void) {
-        meter.value = max(0, min(1, meter.value + amount))
-        apply(meter.value)
-    }
-    // Borderless white icon button, so nothing in the bar has a grey bezel.
+    // Borderless icon button in the bar's ink colour, so nothing has a grey bezel.
     private func icon(_ symbol: String, _ action: Selector, label: String, size: CGFloat = 15) -> NSButton {
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)!
             .withSymbolConfiguration(.init(pointSize: size, weight: .medium))!
         let button = NSButton(image: image, target: self, action: action)
         button.isBordered = false
-        button.contentTintColor = .white
+        button.contentTintColor = touchBarInk()
+        tinted.append(button)
         button.imagePosition = .imageOnly
         button.imageScaling = .scaleProportionallyDown
         // Full Touch Bar height with the symbol centred, so nothing is clipped.
-        button.widthAnchor.constraint(equalToConstant: 34).isActive = true
+        button.widthAnchor.constraint(equalToConstant: 40).isActive = true
         button.heightAnchor.constraint(equalToConstant: 30).isActive = true
         return button
-    }
-    private func group(_ views: [NSView], spacing: CGFloat = 0) -> NSView {
-        let stack = NSStackView(views: views)
-        stack.spacing = spacing
-        return stack
     }
     // esc sends a real Escape key press, which needs Accessibility access.
     @objc private func escape() {
@@ -499,11 +707,9 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         case Self.mediaID:
             item.view = playPause
         case Self.brightnessID:
-            item.view = group([icon("sun.min", #selector(brightnessDown), label: "Brightness down", size: 13), brightnessMeter,
-                               icon("sun.max", #selector(brightnessUp), label: "Brightness up", size: 13)])
+            item.view = brightness
         case Self.volumeID:
-            item.view = group([icon("speaker.fill", #selector(volumeDown), label: "Volume down", size: 13), volumeMeter,
-                               icon("speaker.wave.3.fill", #selector(volumeUp), label: "Volume up", size: 13)])
+            item.view = volume
         case Self.handBackID:
             item.view = icon("chevron.compact.right", #selector(handBack), label: "Show the app's Touch Bar")
         default: return nil
