@@ -41,15 +41,6 @@ codesign --force --sign - "$app_dir"
 codesign --verify --deep --strict "$app_dir"
 # Replace the app only after the new build is ready.
 pkill -x Brim 2>/dev/null || true
-# Brim used to be called ClaudeQuota. Quit and remove that older copy so only
-# one runs; Brim carries over its saved settings on first launch.
-pkill -x ClaudeQuota 2>/dev/null || true
-for legacy in /Applications/ClaudeQuota.app "$HOME/Applications/ClaudeQuota.app"; do
-  if [[ -d "$legacy" ]]; then
-    rm -rf "$legacy"
-    print "Removed the older ClaudeQuota app: $legacy"
-  fi
-done
 ditto "$app_dir" "$installed_app"
 open "$installed_app"
 sleep 3

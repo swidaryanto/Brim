@@ -658,7 +658,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var backoff: TimeInterval = 0
     private static let cacheKey = "lastUsage"
     func applicationDidFinishLaunching(_ notification: Notification) {
-        Self.migrateFromClaudeQuota()
         NSApp.setActivationPolicy(.accessory)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.imagePosition = .imageOnly
@@ -701,17 +700,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         refresh()
         DispatchQueue.main.async { [weak self] in self?.showPanel() }
         Timer.scheduledTimer(withTimeInterval: 180, repeats: true) { [weak self] _ in self?.refresh() }
-    }
-    // Brim was called ClaudeQuota (id.septian.claudequota). On the first run,
-    // carry over its saved usage numbers and choices. Open at login is not
-    // copied, so Brim registers its own login item.
-    private static func migrateFromClaudeQuota() {
-        let defaults = UserDefaults.standard, key = "migratedFromClaudeQuota"
-        guard !defaults.bool(forKey: key), let old = UserDefaults(suiteName: "id.septian.claudequota") else { return }
-        defaults.set(true, forKey: key)
-        for name in [cacheKey, grokCacheKey, alertsKey, sentAlertsKey, displayKey] where defaults.object(forKey: name) == nil {
-            if let value = old.object(forKey: name) { defaults.set(value, forKey: name) }
-        }
     }
     // Open at login uses the system login item for this app. It is turned on
     // once on first launch; afterwards the switch in the panel decides.

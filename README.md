@@ -26,7 +26,7 @@ cd Brim
 ./scripts/install.sh
 ```
 
-Builds locally, installs to `/Applications` (or `~/Applications` if needed), and launches. No administrator password required. Run the same script again to update. If the older ClaudeQuota app is installed, the script removes it and Brim keeps its saved settings. To have an AI agent do it, point it at [INSTALL.md](INSTALL.md).
+Builds locally, installs to `/Applications` (or `~/Applications` if needed), and launches. No administrator password required. Run the same script again to update. To have an AI agent do it, point it at [INSTALL.md](INSTALL.md).
 
 ## Settings
 
