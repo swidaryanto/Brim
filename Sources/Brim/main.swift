@@ -981,6 +981,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
         syncOpenAtLogin()
     }
+    // The background Whisper server goes away with Brim.
+    func applicationWillTerminate(_ notification: Notification) { WhisperServer.stop() }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showPanel()
         return false

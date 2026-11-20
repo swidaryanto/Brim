@@ -29,6 +29,8 @@ enum Whisper {
     }
 
     static func transcribe(_ file: URL, live: Bool = false) async -> String? {
+        // The warm server first (about a second); the command line otherwise.
+        if let raw = await WhisperServer.transcribe(file) { return clean(raw) }
         guard let binary else { return nil }
         return await withCheckedContinuation { done in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -45,13 +47,17 @@ enum Whisper {
                 process.waitUntilExit()
                 timeout.cancel()
                 guard process.terminationStatus == 0, let raw = String(data: data, encoding: .utf8) else { done.resume(returning: nil); return }
-                // Drop markers like [BLANK_AUDIO] or (music), join the lines.
-                let text = raw.replacingOccurrences(of: #"\[[^\]]*\]|\([^)]*\)"#, with: " ", options: .regularExpression)
-                    .split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-                    .filter { !$0.isEmpty }.joined(separator: " ")
-                done.resume(returning: text.isEmpty ? nil : sentenceCase(text))
+                done.resume(returning: clean(raw))
             }
         }
+    }
+
+    // Drop markers like [BLANK_AUDIO] or (music), join the lines.
+    static func clean(_ raw: String) -> String? {
+        let text = raw.replacingOccurrences(of: #"\[[^\]]*\]|\([^)]*\)"#, with: " ", options: .regularExpression)
+            .split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }.joined(separator: " ")
+        return text.isEmpty ? nil : sentenceCase(text)
     }
 
     // Indonesian and English only use Latin letters.
@@ -83,6 +89,7 @@ enum Whisper {
     // with half a second of silence so the first real use is fast.
     static func prewarm() {
         guard available else { return }
+        WhisperServer.ensure()
         DispatchQueue.global(qos: .utility).async {
             let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches/Brim/warm.wav")
             guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false),
@@ -117,6 +124,7 @@ final class WhisperListener: VoiceSource {
     // Whisper's words, then only the words Apple has heard beyond them (the
     // newest ones, not yet re-read by Whisper), so nothing shows twice.
     private func showLive() {
+        if VoiceTyping.debugWords { taskLog("voice live apple=[\(appleText)] whisper=[\(whisperText ?? "-")]") }
         guard let whisper = whisperText else { textHandler(appleText); return }
         let covered = whisper.split(whereSeparator: \.isWhitespace).count
         let newer = appleText.split(whereSeparator: \.isWhitespace).dropFirst(covered)
@@ -208,10 +216,15 @@ final class WhisperListener: VoiceSource {
         stopped = true
         refresh?.invalidate()
         Whisper.stopLivePass()
-        let apple = await live.stop()
+        // Stop recording, then let Whisper read it while Apple's recognizer
+        // winds down in parallel (its text is only the fallback).
+        live.stopRecording()
         lock.lock(); file = nil; converter = nil; lock.unlock()
         let started = Date()
-        if let text = await Whisper.transcribe(Whisper.recording), Whisper.looksLatin(text) {
+        async let appleText = live.stop()
+        let whisper = await Whisper.transcribe(Whisper.recording)
+        let apple = await appleText
+        if let text = whisper, Whisper.looksLatin(text) {
             taskLog("voice whisper \(String(format: "%.1f", Date().timeIntervalSince(started)))s")
             if VoiceTyping.debugWords { taskLog("voice dry apple=\(apple) whisper=\(text)") }
             await MainActor.run { textHandler(text) }

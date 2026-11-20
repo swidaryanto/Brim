@@ -1,0 +1,344 @@
+<title>Brim Voice Benchmark</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@700;900&family=Geist+Mono:wght@400;500&family=Host+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: a measurement report in grayscale with one signal colour. Rows,
+   not cards: rank, name, a flat bar, the value. Signal marks what wins. */
+:root {
+  --ground: #f7f7f7;
+  --surface: #ffffff;
+  --hairline: #e2e2e2;
+  --ash: #8e8e8e;
+  --muted: #6e6e6e;
+  --text: #0a0a0a;
+  --signal: #ff0d50;
+  --on-signal: #ffffff;
+  --dim: #d6d6d6;
+  --bar: #efefef;
+  --ramp: #b5b5b5;
+  --font-sans: "Host Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-dot: "Doto", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #0e0e0e; --surface: #171717; --hairline: #2b2b2b; --ash: #7c7c7c; --muted: #9b9b9b;
+    --text: #ececec; --signal: #ff2d66; --on-signal: #ffffff; --dim: #3a3a3a; --bar: #232323; --ramp: #5f5f5f;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #0e0e0e; --surface: #171717; --hairline: #2b2b2b; --ash: #7c7c7c; --muted: #9b9b9b;
+  --text: #ececec; --signal: #ff2d66; --on-signal: #ffffff; --dim: #3a3a3a; --bar: #232323; --ramp: #5f5f5f;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--ground); color: var(--text);
+  font: 400 16px/1.5 var(--font-sans); letter-spacing: .01em;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 56px 96px;
+}
+main { max-width: 1080px; margin: 0 auto; display: grid; gap: 112px; }
+h1, h2, h3, p { margin: 0; }
+.tnum { font-feature-settings: "tnum"; }
+code { font: 400 .9em var(--font-mono); }
+
+/* Hero */
+.hero { display: grid; gap: 28px; }
+.kicker { font: 500 13px/16px var(--font-sans); color: var(--muted); display: flex; gap: 10px; align-items: center; }
+.kicker .sq { width: 10px; height: 10px; }
+.title { font: 600 clamp(52px, 9vw, 120px)/1.0 var(--font-sans); letter-spacing: -.045em; text-wrap: balance; }
+.title .stop { color: var(--signal); }
+.sub { max-width: 40ch; font: 500 clamp(19px, 2vw, 25px)/1.3 var(--font-sans); letter-spacing: -.012em; color: var(--muted); text-wrap: balance; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 22px; font: 400 13px/16px var(--font-mono); color: var(--muted); }
+
+/* Section titles in dot matrix */
+.section-title { font: 900 clamp(44px, 7vw, 72px)/1 var(--font-dot); letter-spacing: -.035em; text-align: center; text-wrap: balance; }
+section { display: grid; gap: 40px; }
+.lede { max-width: 62ch; margin: -16px auto 0; text-align: center; color: var(--muted); font-size: 17px; text-wrap: balance; }
+.chart-title { font: 700 26px/32px var(--font-sans); letter-spacing: -.02em; text-wrap: balance; }
+.chart-sub { color: var(--muted); font-size: 15px; margin-top: 6px; max-width: 60ch; }
+.block { display: grid; gap: 22px; }
+
+/* Big figures */
+.figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 24px; }
+.figure { display: grid; gap: 10px; align-content: start; }
+.figure b { font: 900 64px/1 var(--font-dot); letter-spacing: -.03em; font-feature-settings: "tnum"; }
+.figure b .of { color: var(--ramp); }
+.figure span { font: 400 16px/24px var(--font-sans); color: var(--muted); max-width: 34ch; }
+.figure .was { font: 500 13px/16px var(--font-sans); color: var(--muted); }
+.figure .was s { color: var(--signal); text-decoration-thickness: 2px; }
+@media (max-width: 760px) { .figures { grid-template-columns: 1fr; } .figure b { font-size: 52px; } }
+
+/* Legends */
+.legend { font: 400 13px/16px var(--font-sans); color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 22px; }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.sq { display: inline-block; width: 14px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+.sq.signal { background: var(--signal); } .sq.dim { background: var(--dim); } .sq.bar { background: var(--bar); }
+.sq.ink { background: var(--text); } .sq.ash { background: var(--ash); }
+.sq.line { width: 2px; height: 14px; border-radius: 0; background: var(--ash); }
+
+/* Ranked bar rows */
+.rows { display: grid; }
+.tax-row { display: grid; grid-template-columns: 24px minmax(0, 240px) minmax(0, 1fr); gap: 0 16px; align-items: center; height: 40px; }
+.tax-row + .tax-row { border-top: 1px solid var(--bar); }
+.tax-row .rank { font: 500 13px/16px var(--font-sans); font-feature-settings: "tnum"; color: var(--muted); text-align: right; }
+.tax-row .name { font: 500 15px/20px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tax-row.ref .name, .tax-row.ref .rank { color: var(--muted); font-weight: 400; }
+.plot { position: relative; height: 100%; margin-right: 150px; }
+.plot > span { position: absolute; }
+.plot .base { top: 13px; height: 14px; left: 0; width: calc(var(--w) * 100%); background: var(--dim); border-radius: 0 4px 4px 0; }
+.plot .base.signal { background: var(--signal); }
+.plot .base.ash { background: var(--ash); }
+.plot .line { top: 0; bottom: 0; left: calc(var(--x) * 100% - 1px); width: 2px; background: var(--ash); }
+.plot .val { top: 50%; transform: translateY(-50%); left: calc(var(--end) * 100% + 8px); display: flex; align-items: baseline; gap: 8px; background: var(--ground); padding: 2px 4px; white-space: nowrap; z-index: 1; }
+.plot .val b { font: 600 15px/20px var(--font-sans); font-feature-settings: "tnum"; }
+.plot .val em { font: 400 13px/16px var(--font-sans); font-feature-settings: "tnum"; color: var(--muted); font-style: normal; }
+.plot .val em.good { color: var(--signal); }
+/* Range rows: lowest to highest run, dot at the middle */
+.plot .range { top: 50%; height: 6px; transform: translateY(-50%); left: calc(var(--lo) * 100%); width: max(2px, calc((var(--hi) - var(--lo)) * 100%)); background: var(--c, var(--ash)); opacity: .3; border-radius: 3px; }
+.plot .dot { top: 50%; width: 12px; height: 12px; border-radius: 50%; left: calc(var(--x) * 100% - 6px); transform: translateY(-50%); background: var(--c, var(--ash)); }
+.axis { display: grid; grid-template-columns: 24px minmax(0, 240px) minmax(0, 1fr); gap: 0 16px; }
+.axis .ticks { position: relative; height: 18px; margin-right: 150px; border-top: 1px solid var(--hairline); }
+.axis .ticks span { position: absolute; top: 4px; transform: translateX(-50%); font: 400 12px/14px var(--font-mono); color: var(--muted); }
+.axis .ticks span:first-child { transform: none; }
+@media (max-width: 640px) {
+  .tax-row, .axis { grid-template-columns: 18px minmax(0, 110px) minmax(0, 1fr); gap: 0 10px; }
+  .tax-row .name { font-size: 13px; }
+  .plot, .axis .ticks { margin-right: 92px; }
+  .plot .val em { display: none; }
+}
+
+/* Stacked segment bar */
+.stack { display: flex; height: 28px; border-radius: 4px; overflow: hidden; }
+.stack span { display: block; height: 100%; box-shadow: inset -2px 0 0 var(--ground); }
+.stack .ink { background: var(--text); } .stack .ash { background: var(--ash); } .stack .dim { background: var(--dim); } .stack .signal { background: var(--signal); }
+.stack-key { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.stack-key div { display: grid; gap: 4px; align-content: start; }
+.stack-key b { font: 600 15px/20px var(--font-sans); font-feature-settings: "tnum"; display: flex; gap: 8px; align-items: center; }
+.stack-key p { font-size: 13px; line-height: 18px; color: var(--muted); }
+@media (max-width: 640px) { .stack-key { grid-template-columns: 1fr 1fr; } }
+
+/* Results grid */
+.grid-scroll { overflow-x: auto; scrollbar-width: thin; }
+.grid { border-collapse: collapse; width: 100%; min-width: 900px; font: 500 14px/18px var(--font-sans); }
+.grid th, .grid td { text-align: left; padding: 0; vertical-align: middle; }
+.grid thead th { font: 600 13px/16px var(--font-sans); color: var(--text); padding: 10px 10px; border-bottom: 1px solid var(--hairline); vertical-align: bottom; }
+.grid thead th em { display: block; font: 400 12px/14px var(--font-sans); color: var(--muted); font-style: normal; }
+.grid tbody td { padding: 9px 10px; font: 400 13px/18px var(--font-mono); }
+.grid tbody tr + tr > * { border-top: 1px solid var(--bar); }
+.grid .who { position: sticky; left: 0; z-index: 1; background: var(--ground); font: 500 15px/20px var(--font-sans); padding: 9px 12px 9px 0; width: 220px; }
+.grid .who small { display: block; font: 400 12px/14px var(--font-sans); color: var(--muted); }
+.grid td.t1 { background: var(--signal); color: var(--on-signal); font-weight: 500; }
+.grid td.t2 { background: var(--dim); }
+.grid td.t3 { background: var(--bar); }
+.grid td.none { color: var(--ramp); }
+.grid td.dnf { color: var(--muted); font-weight: 500; }
+.grid mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; }
+
+/* Description rows */
+.rows-dl { margin: 0; border-top: 1px solid var(--hairline); }
+.rows-dl .row { display: grid; grid-template-columns: 260px minmax(0, 1fr) minmax(0, 1fr); gap: 4px 24px; padding: 16px 0; border-bottom: 1px solid var(--hairline); }
+.rows-dl dt { font: 600 16px/24px var(--font-sans); }
+.rows-dl dd { margin: 0; font: 400 15px/22px var(--font-sans); color: var(--muted); }
+.rows-dl dd.fix { color: var(--text); }
+.rows-dl dd.fix::before { content: "→ "; color: var(--signal); font-weight: 600; }
+.rows-dl.two .row { grid-template-columns: 260px minmax(0, 1fr); }
+.col-heads { display: grid; grid-template-columns: 260px minmax(0, 1fr) minmax(0, 1fr); gap: 24px; font: 600 13px/16px var(--font-sans); color: var(--muted); padding-bottom: 8px; }
+@media (max-width: 760px) {
+  .rows-dl .row, .rows-dl.two .row { grid-template-columns: 1fr; }
+  .col-heads { display: none; }
+}
+
+/* Steps */
+.steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; border-top: 2px solid var(--text); }
+.steps div { padding: 16px 20px 0 0; display: grid; gap: 8px; align-content: start; }
+.steps .when { font: 500 12px/14px var(--font-mono); color: var(--signal); }
+.steps h3 { font: 700 18px/24px var(--font-sans); letter-spacing: -.01em; }
+.steps p { font-size: 14px; line-height: 21px; color: var(--muted); }
+@media (max-width: 760px) { .steps { grid-template-columns: 1fr 1fr; gap: 24px 0; } }
+
+.note { font-size: 14px; line-height: 21px; color: var(--muted); max-width: 72ch; }
+footer { border-top: 1px solid var(--hairline); padding-top: 20px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
+</style>
+
+<main>
+  <header class="hero">
+    <div class="kicker"><span class="sq signal"></span>Brim · voice typing for macOS</div>
+    <h1 class="title">Brim voice, measured<span class="stop">.</span></h1>
+    <p class="sub">Press Globe twice, speak Indonesian or English, say “kirim”. We tested four speech engines and three builds to get the right words, sent fast.</p>
+    <div class="meta"><span>MacBook Pro · Apple M1 · 8 GB</span><span>macOS 27.0.1</span><span>20 Nov 2026</span><span>whisper.cpp 95b3b2f · small model</span></div>
+  </header>
+
+  <section aria-labelledby="h-results">
+    <h2 class="section-title" id="h-results">Results</h2>
+    <div class="figures">
+      <div class="figure"><b>6<span class="of">/6</span></b><span>phrases with “ketiga” written correctly by Whisper small. Apple's engines got none of them.</span><span class="was">Apple: <s>tiga</s> · <s>ketika</s> · dropped</span></div>
+      <div class="figure"><b>2–3 s</b><span>from your last word to the message in the chat box.</span><span class="was">first build: <s>up to ~10 s</s></span></div>
+      <div class="figure"><b>1.0 s</b><span>for Whisper to read a 6-second sentence, kept warm in the background.</span><span class="was">from the command line: <s>1.87 s</s></span></div>
+    </div>
+    <div class="steps" aria-label="How it works">
+      <div><span class="when">0 s</span><h3>Press 🌐 twice</h3><p>The mic starts at once and keeps the audio while the model loads. Music pauses.</p></div>
+      <div><span class="when">while talking</span><h3>Live words</h3><p>Apple shows words instantly; every 2 s Whisper re-reads the audio and replaces them.</p></div>
+      <div><span class="when">say “kirim”</span><h3>Stop</h3><p>Newest word for 0.35 s stops recording. Anything said after it is dropped.</p></div>
+      <div><span class="when">~1 s later</span><h3>Sent</h3><p>Whisper writes the final text, fillers go, it's pasted and Enter is pressed.</p></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-acc">
+    <h2 class="section-title" id="h-acc">Accuracy</h2>
+    <p class="lede">Same audio into every engine. The cell shows what each one wrote; the tested word is underlined.</p>
+    <div class="block">
+      <div class="grid-scroll">
+        <table class="grid">
+          <thead><tr>
+            <th class="who">What was said</th>
+            <th>Apple<em>on this Mac</em></th>
+            <th>Apple<em>server</em></th>
+            <th>Whisper<em>base</em></th>
+            <th>Whisper<em>small · chosen</em></th>
+          </tr></thead>
+          <tbody>
+            <tr><td class="who">tes ketiga, kirim<small>real voice</small></td>
+              <td class="t3">Tes <mark>tiga</mark> kirim</td><td class="t3">Tes <mark>tiga</mark> kirim</td><td class="none">·</td><td class="t1">Test <mark>ketiga</mark> Kirim</td></tr>
+            <tr><td class="who">tes ketiga, kirim<small>test voice</small></td>
+              <td class="dnf">Tes kirim (dropped)</td><td class="t3">Tes <mark>ketika</mark> kirim</td><td class="dnf">Τες κατηγά κυρίμ</td><td class="t1">Test <mark>ketiga</mark>, kirim.</td></tr>
+            <tr><td class="who">ketiga<small>test voice</small></td>
+              <td class="t3"><mark>Tiga</mark></td><td class="t3"><mark>Tiga</mark></td><td class="none">·</td><td class="t1"><mark>ke tiga</mark></td></tr>
+            <tr><td class="who">yang ketiga<small>test voice</small></td>
+              <td class="t3">Yang <mark>tiga</mark></td><td class="t3">Yang <mark>tiga</mark></td><td class="t1">yang <mark>ketiga</mark></td><td class="t1">Yang <mark>ketiga</mark></td></tr>
+            <tr><td class="who">ini tes ketiga<small>test voice</small></td>
+              <td class="t3">Ini tes <mark>tiga</mark></td><td class="t3">Ini tes <mark>tiga</mark></td><td class="none">·</td><td class="t1">Ini tes <mark>ke-3</mark></td></tr>
+            <tr><td class="who">… teks nya berubah, kirim<small>test voice, long</small></td>
+              <td class="t3">Tes <mark>ketika</mark> ini kalimat …</td><td class="none">·</td><td class="none">·</td><td class="t1">Test <mark>ketiga</mark>, ini kalimat …</td></tr>
+            <tr><td class="who">… dari Brim, kirim<small>test voice, app name</small></td>
+              <td class="t3">… dari <mark>Bram</mark> kirim</td><td class="t3">… dari <mark>Bram</mark> kirim</td><td class="t2">Tolong check rimain … dari <mark>brim</mark></td><td class="t1">… dari <mark>Brim</mark>, Kirim.</td></tr>
+            <tr><td class="who">… showing in Brim, send<small>test voice, English</small></td>
+              <td class="none">·</td><td class="none">·</td><td class="t3">… showing in <mark>Brem</mark>, send?</td><td class="t1">… showing in <mark>Brim</mark>, Send?</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="legend">
+        <span><span class="sq signal"></span>Heard right</span>
+        <span><span class="sq dim"></span>Right word, rest garbled</span>
+        <span><span class="sq bar"></span>Wrong word</span>
+        <span><strong style="color:var(--muted)">Grey text</strong>&nbsp;dropped or wrong language</span>
+        <span>· not measured</span>
+      </div>
+      <p class="note">With the language forced to Indonesian, Whisper translated English speech into Indonesian. Detecting the language per recording keeps each as spoken.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-speed">
+    <h2 class="section-title" id="h-speed">Speed</h2>
+    <div class="block">
+      <div>
+        <h3 class="chart-title">Whisper reading a 6-second sentence</h3>
+        <p class="chart-sub">Warm runs on the same recording. Gray line: the command-line default. Lower is faster.</p>
+      </div>
+      <div class="legend"><span><span class="sq signal"></span>Chosen</span><span><span class="sq dim"></span>Tried</span><span><span class="sq ash"></span>Fast but inaccurate</span><span><span class="sq line"></span>Default</span></div>
+      <div class="rows">
+        <!-- scale: 0 to 2.0 s -->
+        <div class="tax-row"><span class="rank">1</span><span class="name">Warm server, base model</span>
+          <div class="plot"><span class="line" style="--x:.935"></span><span class="base ash" style="--w:.33"></span><span class="val" style="--end:.33"><b>0.66 s</b><em>−65%</em></span></div></div>
+        <div class="tax-row"><span class="rank">2</span><span class="name">Warm server, small</span>
+          <div class="plot"><span class="line" style="--x:.935"></span><span class="base signal" style="--w:.52"></span><span class="val" style="--end:.52"><b>1.04 s</b><em class="good">−44%</em></span></div></div>
+        <div class="tax-row"><span class="rank">3</span><span class="name">+ shorter audio window</span>
+          <div class="plot"><span class="line" style="--x:.935"></span><span class="base" style="--w:.61"></span><span class="val" style="--end:.61"><b>1.22 s</b><em>−35%</em></span></div></div>
+        <div class="tax-row"><span class="rank">4</span><span class="name">+ flash attention</span>
+          <div class="plot"><span class="line" style="--x:.935"></span><span class="base" style="--w:.68"></span><span class="val" style="--end:.68"><b>1.36 s</b><em>−27%</em></span></div></div>
+        <div class="tax-row"><span class="rank">5</span><span class="name">Command line, greedy</span>
+          <div class="plot"><span class="line" style="--x:.935"></span><span class="base" style="--w:.725"></span><span class="val" style="--end:.725"><b>1.45 s</b><em>−22%</em></span></div></div>
+        <div class="tax-row ref"><span class="rank">·</span><span class="name">Command line, default</span>
+          <div class="plot"><span class="line" style="--x:.935"></span><span class="base" style="--w:.935;background:var(--bar)"></span><span class="val" style="--end:.935"><b>1.87 s</b></span></div></div>
+        <div class="axis"><span></span><span></span><div class="ticks"><span style="left:0">0 s</span><span style="left:25%">0.5</span><span style="left:50%">1.0</span><span style="left:75%">1.5</span><span style="left:100%">2.0 s</span></div></div>
+      </div>
+      <p class="note">The base model is fastest but wrote “kiraim” for “kirim” and answered one clip in Greek letters, so it's out. The warm server wins by not reloading the 470 MB model per message (runs: 0.98, 1.04, 1.09 s). The very first run on a new install takes 14.1 s while Whisper prepares its graphics code once.</p>
+    </div>
+
+    <div class="block">
+      <div>
+        <h3 class="chart-title">From your last word to the message sent</h3>
+        <p class="chart-sub">Dot: middle of the runs. Bar: fastest to slowest run.</p>
+      </div>
+      <div class="rows">
+        <!-- scale: 0 to 10 s -->
+        <div class="tax-row"><span class="rank">1</span><span class="name">v2 · react to live “kirim”</span>
+          <div class="plot"><span class="range" style="--lo:.2;--hi:.25"></span><span class="dot" style="--x:.225"></span><span class="val" style="--end:.25"><b>2.0–2.5 s</b></span></div></div>
+        <div class="tax-row"><span class="rank">2</span><span class="name">v3 · warm server (now)</span>
+          <div class="plot"><span class="range" style="--lo:.235;--hi:.31;--c:var(--signal)"></span><span class="dot" style="--x:.26;--c:var(--signal)"></span><span class="val" style="--end:.31"><b>2.35–3.1 s</b></span></div></div>
+        <div class="tax-row ref"><span class="rank">·</span><span class="name">v1 · wait for Apple</span>
+          <div class="plot"><span class="dot" style="--x:.97;--c:var(--ash)"></span><span class="val" style="--end:.75;background:transparent"><b>~10 s</b><em>reported</em></span></div></div>
+        <div class="axis"><span></span><span></span><div class="ticks"><span style="left:0">0 s</span><span style="left:25%">2.5</span><span style="left:50%">5</span><span style="left:75%">7.5</span><span style="left:100%">10 s</span></div></div>
+      </div>
+      <p class="note">The big win was v2: Brim stopped waiting for Apple to finish a sentence and reacts as soon as “kirim” is the newest word. v3 halved Whisper's own time, but most of what's left happens outside Whisper.</p>
+    </div>
+
+    <div class="block">
+      <div>
+        <h3 class="chart-title">Where today's ~2.3 s goes</h3>
+      </div>
+      <div class="stack" role="img" aria-label="1.0 s noticing, 0.35 s pause, 0.15 s tail, 0.8 s Whisper">
+        <span class="ink" style="flex:1.0"></span><span class="ash" style="flex:.35"></span><span class="dim" style="flex:.15"></span><span class="signal" style="flex:.8"></span>
+      </div>
+      <div class="stack-key">
+        <div><b><span class="sq ink"></span>~1.0 s</b><p>Apple's live recognizer noticing “kirim”. Only a faster live engine would cut it.</p></div>
+        <div><b><span class="sq ash"></span>0.35 s</b><p>Pause so a “kirim” mid-sentence doesn't send early.</p></div>
+        <div><b><span class="sq dim"></span>0.15 s</b><p>Extra recording so the last word isn't clipped.</p></div>
+        <div><b><span class="sq signal"></span>~0.8 s</b><p>Whisper writing the final text. A smaller model would be faster but wrong.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-clean">
+    <h2 class="section-title" id="h-clean">Cleanup</h2>
+    <p class="lede">Speech is messy. Instant rules are the default; on-device AI is an option for corrections and translation.</p>
+    <div class="block">
+      <div class="col-heads"><span>Said</span><span>Instant rules · instant</span><span>On-device AI · 3.3–8.5 s</span></div>
+      <dl class="rows-dl">
+        <div class="row"><dt>is it is it is it correct or incorrect</dt><dd class="fix">Is it correct or incorrect</dd><dd>·</dd></div>
+        <div class="row"><dt>em jadi besok besok kita meeting</dt><dd class="fix">Jadi besok kita meeting</dd><dd>·</dd></div>
+        <div class="row"><dt>besok jam sepuluh … eh bukan bukan jam sebelas</dt><dd>Keeps both times; rules don't apply corrections</dd><dd class="fix">Meet with the design team at eleven tomorrow.</dd></div>
+        <div class="row"><dt>can you can you check the the reminder kenapa nggak muncul alert nya</dt><dd class="fix">Can you check the reminder kenapa nggak muncul alert nya</dd><dd class="fix">Please check the reminder why the alert is not appearing.</dd></div>
+      </dl>
+      <p class="note">The AI's first run took 18.6 s. At about 6 s a message, it stays off by default.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-fix">
+    <h2 class="section-title" id="h-fix">Fixes</h2>
+    <p class="lede">Nine problems found by testing with a real voice, and what changed.</p>
+    <div class="block">
+      <div class="col-heads"><span>Problem</span><span>Cause</span><span>Fix</span></div>
+      <dl class="rows-dl">
+        <div class="row"><dt>🌐🌐 did nothing</dt><dd>macOS sends a hidden Globe key event after each press, resetting the count</dd><dd class="fix">Ignore that event</dd></div>
+        <div class="row"><dt>First words lost</dt><dd>About 1 s between 🌐🌐 and listening</dd><dd class="fix">Mic records first; audio waits for the model</dd></div>
+        <div class="row"><dt>“ketiga” became “tiga”</dt><dd>Apple's Indonesian model, in every mode</dd><dd class="fix">Whisper writes the final text</dd></div>
+        <div class="row"><dt>Notch said “ketika”, chat got “ketiga”</dt><dd>The notch showed Apple's live guess</dd><dd class="fix">Notch shows Whisper's text, every 2 s</dd></div>
+        <div class="row"><dt>~10 s to send</dt><dd>Waited for Apple to finish the sentence</dd><dd class="fix">React to “kirim” as the newest word</dd></div>
+        <div class="row"><dt>“Kirim” left in the message</dt><dd>Punctuation Whisper put around it</dd><dd class="fix">Remove it with any punctuation around it</dd></div>
+        <div class="row"><dt>Words after “kirim” sent</dt><dd>The short extra recording caught them</dd><dd class="fix">Drop everything after the last “kirim”</dd></div>
+        <div class="row"><dt>Music got transcribed</dt><dd>The mic hears the speakers</dd><dd class="fix">Pause music while recording</dd></div>
+        <div class="row"><dt>“Brim” heard as “dream”</dt><dd>Not a word the models know</dd><dd class="fix">Fix it only when nearby words point to the app</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-method">
+    <h2 class="section-title" id="h-method">Method</h2>
+    <dl class="rows-dl two">
+      <div class="row"><dt>Test voice</dt><dd>macOS speech (Damayanti for Indonesian, Samantha for English) played through the speakers into the built-in mic. Brim ran in a test mode that logs what it heard instead of typing.</dd></div>
+      <div class="row"><dt>Real voice</dt><dd>The same phrases spoken by a person, Indonesian as a first language, checked against what arrived in the chat box.</dd></div>
+      <div class="row"><dt>Same audio</dt><dd>Engine comparisons used one saved recording, so every engine heard identical audio.</dd></div>
+      <div class="row"><dt>Timing</dt><dd>A script timer from the end of speech to the logged result, plus Brim's log, which records whole seconds.</dd></div>
+      <div class="row"><dt>Excluded</dt><dd>Runs where other audio was playing on the Mac; a video got transcribed instead of the phrase.</dd></div>
+      <div class="row"><dt>Limits</dt><dd>One machine, a small set of phrases, and a test voice that says some words (like “Brim”) unlike a person. Read the numbers as directions, not a lab study.</dd></div>
+    </dl>
+  </section>
+
+  <footer><span>Runs on the Mac by default: Apple's on-device recognizer for live words, Whisper (whisper.cpp, MIT) for the final text.</span><span>The Apple server option sends audio to Apple, like Mac Dictation.</span></footer>
+</main>

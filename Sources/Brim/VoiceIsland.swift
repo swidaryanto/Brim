@@ -271,6 +271,7 @@ final class VoiceTyping {
             }
             // Apple server (more accurate, online) or on this Mac.
             let engine = voice.engine == "whisper" && !Whisper.available ? "device" : voice.engine
+            if engine == "whisper" { WhisperServer.ensure() }
             let listener: VoiceSource
             switch engine {
             case "server": listener = ServerListener()
@@ -290,7 +291,7 @@ final class VoiceTyping {
                 guard Self.endsWithSend(text) else { return }
                 let work = DispatchWorkItem { [weak self] in self?.finish(send: true) }
                 self.sendWork = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
             }
             // Show "Listening" as soon as the mic records, before the model is ready.
             listener.onMicLive = { [weak self] in
@@ -335,7 +336,7 @@ final class VoiceTyping {
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { voice.phase = .cleaning }
         Task { @MainActor in
             // Keep recording a moment, so the last word isn't cut off.
-            try? await Task.sleep(nanoseconds: wanted ? 250_000_000 : 700_000_000)
+            try? await Task.sleep(nanoseconds: wanted ? 150_000_000 : 600_000_000)
             var heard = await listener.stop()
             if Self.debugWords { taskLog("voice dry heard=\(heard)") }
             self.listener = nil

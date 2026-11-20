@@ -133,6 +133,9 @@ final class VoiceListener {
         Task { await analyzer?.cancelAndFinishNow() }
     }
 
+    // Stops the microphone only (stop() then finishes the text).
+    func stopRecording() { stopAudio() }
+
     private func stopAudio() {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()

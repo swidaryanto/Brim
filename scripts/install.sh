@@ -48,6 +48,9 @@ zsh "$project_dir/scripts/build-whisper.sh" || print -u2 'whisper: build skipped
 if [[ -x "$HOME/Library/Caches/Brim/whisper-cli" ]]; then
   cp "$HOME/Library/Caches/Brim/whisper-cli" "$app_dir/Contents/Resources/whisper-cli"
 fi
+if [[ -x "$HOME/Library/Caches/Brim/whisper-server" ]]; then
+  cp "$HOME/Library/Caches/Brim/whisper-server" "$app_dir/Contents/Resources/whisper-server"
+fi
 source "$project_dir/scripts/signing.sh"
 codesign --force "${brim_sign_args[@]}" "$app_dir" \
   || { print -u2 'Local signing failed; signing ad hoc.'; codesign --force --sign - "$app_dir"; }
