@@ -315,95 +315,139 @@ final class MeterView: NSView {
     override func touchesMoved(with event: NSEvent) { event.touches(matching: .moved, in: self).first.map(set) }
 }
 
-private extension NSImage {
-    func with(_ change: (NSImage) -> Void) -> NSImage { change(self); return self }
-}
-
-// On-screen level HUD shown while brightness or volume changes from the
-// Touch Bar: icon, bar and %, near the bottom of the screen. Fades out
-// a moment after the last change.
+// Level indicator shown while brightness or volume changes from the Touch
+// Bar. It drops out of the notch as a black tab (icon and bar), about 185pt
+// wide, and slides back up a moment after the last change. Screens without
+// a notch get the same tab hanging from the top edge.
 final class LevelHUD {
     static let shared = LevelHUD()
-    private let panel: NSPanel
+    private static let width: CGFloat = 235, drop: CGFloat = 30, ear: CGFloat = 6
+    private let panel: NotchPanel
+    private let shape = NotchShape()
     private let icon = NSImageView()
     private let bar = HUDBar()
-    private let percent = NSTextField(labelWithString: "")
+    private let title = NSTextField(labelWithString: "")
     private var hideWork: DispatchWorkItem?
+    private var notchHeight: CGFloat = 0
+    private var generation = 0
     private init() {
-        let size = NSSize(width: 260, height: 52)
-        panel = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel = NotchPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.level = .screenSaver
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        panel.hasShadow = false
         panel.ignoresMouseEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
-        let effect = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
-        effect.material = .hudWindow
-        effect.state = .active
-        effect.blendingMode = .behindWindow
-        // The behind-window blur ignores layer clipping; a mask image is
-        // what rounds it (and the window's shadow).
-        effect.maskImage = NSImage(size: NSSize(width: 53, height: 53), flipped: false) { rect in
-            NSColor.black.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: 26, yRadius: 26).fill()
-            return true
-        }.with { $0.capInsets = NSEdgeInsets(top: 26, left: 26, bottom: 26, right: 26); $0.resizingMode = .stretch }
-        icon.symbolConfiguration = .init(pointSize: 17, weight: .semibold)
-        icon.contentTintColor = .labelColor
-        percent.font = .monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
-        percent.textColor = .labelColor
-        percent.alignment = .right
-        for view in [icon, bar, percent] as [NSView] {
+        icon.symbolConfiguration = .init(pointSize: 13, weight: .semibold)
+        icon.contentTintColor = .white
+        icon.imageScaling = .scaleProportionallyDown
+        bar.track = NSColor.white.withAlphaComponent(0.22)
+        bar.fill = .white
+        title.font = .systemFont(ofSize: 11, weight: .medium)
+        title.textColor = .white
+        title.setContentCompressionResistancePriority(.required, for: .horizontal)
+        title.setContentHuggingPriority(.required, for: .horizontal)
+        for view in [icon, title, bar] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
-            effect.addSubview(view)
+            shape.addSubview(view)
         }
+        // Pinned to the bottom so the content rides down with the tab.
+        let mid = Self.drop / 2
         NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: effect.leadingAnchor, constant: 18),
-            icon.centerYAnchor.constraint(equalTo: effect.centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 26),
-            bar.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 10),
-            bar.centerYAnchor.constraint(equalTo: effect.centerYAnchor),
-            bar.heightAnchor.constraint(equalToConstant: 6),
-            percent.leadingAnchor.constraint(equalTo: bar.trailingAnchor, constant: 10),
-            percent.trailingAnchor.constraint(equalTo: effect.trailingAnchor, constant: -18),
-            percent.centerYAnchor.constraint(equalTo: effect.centerYAnchor),
-            percent.widthAnchor.constraint(equalToConstant: 38),
+            icon.leadingAnchor.constraint(equalTo: shape.leadingAnchor, constant: Self.ear + 14),
+            icon.centerYAnchor.constraint(equalTo: shape.bottomAnchor, constant: -mid),
+            icon.widthAnchor.constraint(equalToConstant: 20),
+            title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8),
+            title.centerYAnchor.constraint(equalTo: shape.bottomAnchor, constant: -mid),
+            // Short slider on the right, like the system one; the space
+            // left between it and the title is the gap (at least 24pt).
+            bar.leadingAnchor.constraint(greaterThanOrEqualTo: title.trailingAnchor, constant: 24),
+            bar.widthAnchor.constraint(equalToConstant: 72),
+            bar.trailingAnchor.constraint(equalTo: shape.trailingAnchor, constant: -(Self.ear + 16)),
+            bar.centerYAnchor.constraint(equalTo: shape.bottomAnchor, constant: -mid),
+            bar.heightAnchor.constraint(equalToConstant: 5),
         ])
-        panel.contentView = effect
+        panel.contentView = shape
     }
-    func show(symbol: String, value: Float) {
+    // Panel frame with its top on the screen's top edge, `open` or tucked into the notch.
+    private func frame(on screen: NSScreen, open: Bool) -> NSRect {
+        var notchWidth: CGFloat = 0
+        if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
+            notchWidth = screen.frame.width - left.width - right.width
+        }
+        let width = max(Self.width, notchWidth) + Self.ear * 2
+        let height = notchHeight + (open ? Self.drop : 0)
+        return NSRect(x: screen.frame.midX - width / 2, y: screen.frame.maxY - height, width: width, height: max(height, 1))
+    }
+    func show(title text: String, symbol: String, value: Float) {
+        title.stringValue = text
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         bar.value = CGFloat(max(0, min(1, value)))
-        percent.stringValue = "\(Int((max(0, min(1, value)) * 100).rounded()))%"
-        if let screen = NSScreen.main {
-            let frame = screen.visibleFrame
-            panel.setFrameOrigin(NSPoint(x: frame.midX - panel.frame.width / 2, y: frame.minY + frame.height * 0.12))
-        }
+        guard let screen = NSScreen.main else { return }
         hideWork?.cancel()
-        if !panel.isVisible || panel.alphaValue < 1 {
+        generation += 1
+        let shown = generation
+        let open = frame(on: screen, open: true)
+        if !panel.isVisible || panel.frame.height < open.height {
+            notchHeight = screen.safeAreaInsets.top
+            if !panel.isVisible { panel.setFrame(frame(on: screen, open: false), display: false) }
             panel.alphaValue = 1
             panel.orderFrontRegardless()
-            panel.invalidateShadow()
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.22
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                panel.animator().setFrame(frame(on: screen, open: true), display: true)
+            }
         }
         let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            NSAnimationContext.runAnimationGroup({ $0.duration = 0.35; self.panel.animator().alphaValue = 0 }) {
-                if self.panel.alphaValue == 0 { self.panel.orderOut(nil) }
+            guard let self, let screen = self.panel.screen ?? NSScreen.main else { return }
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0.25
+                context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+                self.panel.animator().setFrame(self.frame(on: screen, open: false), display: true)
+                // Without a notch there is nothing to hide behind, so fade too.
+                if self.notchHeight == 0 { self.panel.animator().alphaValue = 0 }
+            }) {
+                // Skip if a newer change reopened the tab meanwhile.
+                if self.generation == shown { self.panel.orderOut(nil) }
             }
         }
         hideWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.4, execute: work)
     }
 }
+// Lets the panel sit over the menu bar and notch instead of being pushed below them.
+private final class NotchPanel: NSPanel {
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+}
+// Black tab: flat top with small outward curves (ears) where it meets the
+// screen edge, like the notch itself, and rounded bottom corners.
+private final class NotchShape: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        // True circular arcs, so the corners stay round instead of pinched.
+        let ear = min(6, bounds.height / 2), radius = min(14, bounds.height / 2)
+        let left = bounds.minX + ear, right = bounds.maxX - ear, top = bounds.maxY, bottom = bounds.minY
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: bounds.minX, y: top))
+        path.appendArc(from: NSPoint(x: left, y: top), to: NSPoint(x: left, y: bottom), radius: ear)
+        path.appendArc(from: NSPoint(x: left, y: bottom), to: NSPoint(x: right, y: bottom), radius: radius)
+        path.appendArc(from: NSPoint(x: right, y: bottom), to: NSPoint(x: right, y: top), radius: radius)
+        path.appendArc(from: NSPoint(x: right, y: top), to: NSPoint(x: bounds.maxX, y: top), radius: ear)
+        path.line(to: NSPoint(x: bounds.maxX, y: top))
+        path.close()
+        NSColor.black.setFill()
+        path.fill()
+    }
+}
 private final class HUDBar: NSView {
     var value: CGFloat = 0 { didSet { needsDisplay = true } }
+    var track = NSColor.labelColor.withAlphaComponent(0.2), fill = NSColor.labelColor
     override func draw(_ dirtyRect: NSRect) {
         let radius = bounds.height / 2
-        NSColor.labelColor.withAlphaComponent(0.2).setFill()
+        track.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
         guard value > 0 else { return }
-        NSColor.labelColor.setFill()
+        fill.setFill()
         NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: max(bounds.height, bounds.width * value), height: bounds.height), xRadius: radius, yRadius: radius).fill()
     }
 }
@@ -425,8 +469,11 @@ final class LevelControl: NSView {
     private var slid = false
     private static let iconWidth: CGFloat = 40
 
-    init(label: String, symbol: @escaping (Float) -> String) {
+    private let title: String
+
+    init(label: String, title: String, symbol: @escaping (Float) -> String) {
         self.symbol = symbol
+        self.title = title
         super.init(frame: NSRect(x: 0, y: 0, width: Self.iconWidth, height: 30))
         allowedTouchTypes = [.direct]
         icon.symbolConfiguration = .init(pointSize: 15, weight: .medium)
@@ -458,7 +505,7 @@ final class LevelControl: NSView {
     private func apply(_ newValue: Float) {
         value = max(0, min(1, newValue))
         onChange(value)
-        LevelHUD.shared.show(symbol: symbol(value), value: value)
+        LevelHUD.shared.show(title: title, symbol: symbol(value), value: value)
     }
     private func setExpanded(_ on: Bool) {
         guard on != expanded else { return }
@@ -490,7 +537,7 @@ final class LevelControl: NSView {
         icon.alphaValue = 1
         if !slid {
             setExpanded(!expanded)
-            LevelHUD.shared.show(symbol: symbol(value), value: value)
+            LevelHUD.shared.show(title: title, symbol: symbol(value), value: value)
         }
         start = nil
         if expanded { scheduleCollapse() }
@@ -553,8 +600,8 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     private let claudeButton = UsageTouchBar.plainButton()
     private let grokButton = UsageTouchBar.plainButton()
     private let playingLabel = NSTextField(labelWithString: "")
-    private let brightness = LevelControl(label: "Brightness") { _ in "sun.max.fill" }
-    private let volume = LevelControl(label: "Volume") { level in
+    private let brightness = LevelControl(label: "Brightness", title: "Display") { _ in "sun.max.fill" }
+    private let volume = LevelControl(label: "Volume", title: "Volume") { level in
         level <= 0 ? "speaker.slash.fill" : level < 0.34 ? "speaker.wave.1.fill" : level < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
     }
     private let playPause = PlayPauseView()

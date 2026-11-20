@@ -285,19 +285,24 @@ final class QuotaModel: ObservableObject {
     @Published var grokError: String?
     @Published var grokBreakdown: GrokBreakdown?
     @Published var grokLoading = false
+    // Height of the notch (or menu bar) the panel hangs below.
+    @Published var topInset: CGFloat = 32
+    @Published var notchWidth: CGFloat = 185
+    @Published var panelWidth: CGFloat = 440
+    @Published var contentHeight: CGFloat = 0
+    @Published var expanded = false
+    @Published var showDetails = false
     // Grok Bot numbers over 30 minutes old are shown faded.
     var grokStale: Bool { grokUpdated.map { Date().timeIntervalSince($0) > 1800 } ?? true }
 }
 
-// Keep the entire panel on the screen containing the status item, including
-// secondary displays with negative origins and displays above the main screen.
-// The height follows the panel content, so there is no empty space below it.
-func quotaPanelFrame(anchor: NSRect, visibleFrame: NSRect, height: CGFloat = 474) -> NSRect {
-    let safe = visibleFrame.insetBy(dx: 10, dy: 10)
-    let size = NSSize(width: min(340, safe.width), height: min(max(height, 160), safe.height))
-    return NSRect(x: min(max(anchor.maxX - size.width, safe.minX), safe.maxX - size.width),
-                  y: min(max(anchor.minY - size.height - 8, safe.minY), safe.maxY - size.height),
-                  width: size.width, height: size.height)
+// The panel hangs from the top edge of the screen, centred under the notch,
+// as wide as fits (up to 440pt). The height follows the content.
+// Extra room around the panel lets the opening spring overshoot unclipped.
+func quotaPanelFrame(screenFrame: NSRect, height: CGFloat = 260) -> NSRect {
+    let width = min(440, screenFrame.width - 44) + 24
+    let height = min(max(height, 120) + 16, screenFrame.height - 20)
+    return NSRect(x: screenFrame.midX - width / 2, y: screenFrame.maxY - height, width: width, height: height)
 }
 
 func shouldDismissQuotaPanel(at point: NSPoint, panelFrame: NSRect, statusFrame: NSRect?) -> Bool {
@@ -313,18 +318,6 @@ extension View {
     func reportsPanelHeight() -> some View {
         background(GeometryReader { Color.clear.preference(key: PanelHeightKey.self, value: $0.size.height) })
     }
-}
-
-struct FrostedBackground: NSViewRepresentable {
-    var material: NSVisualEffectView.Material = .popover
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = material
-        view.blendingMode = .behindWindow
-        view.state = .active
-        return view
-    }
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }
 
 // Claude Code pixel mascot, drawn in code on a 16 x 10 grid: body, two
@@ -370,184 +363,215 @@ struct GrokMark: View {
     }
 }
 
+// Black tab that drops out of the notch: flat top with small outward curves
+// (ears) where it meets the screen edge, and rounded bottom corners.
+struct NotchPanelShape: Shape {
+    var ear: CGFloat = 10, radius: CGFloat = 24
+    // Lets the corners morph smoothly with the size instead of snapping.
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(ear, radius) }
+        set { ear = newValue.first; radius = newValue.second }
+    }
+    func path(in rect: CGRect) -> Path {
+        let ear = min(ear, rect.height / 2), radius = min(radius, rect.height / 2)
+        let left = rect.minX + ear, right = rect.maxX - ear
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addArc(tangent1End: CGPoint(x: left, y: rect.minY), tangent2End: CGPoint(x: left, y: rect.maxY), radius: ear)
+        path.addArc(tangent1End: CGPoint(x: left, y: rect.maxY), tangent2End: CGPoint(x: right, y: rect.maxY), radius: radius)
+        path.addArc(tangent1End: CGPoint(x: right, y: rect.maxY), tangent2End: CGPoint(x: right, y: rect.minY), radius: radius)
+        path.addArc(tangent1End: CGPoint(x: right, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.minY), radius: ear)
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+// Usage panel shown as a wide black tab under the notch: Claude 5 hours,
+// Claude weekly and Grok Bot weekly side by side, then one info line and
+// the controls. Always dark, so it blends into the notch.
 struct QuotaPanel: View {
     @ObservedObject var model: QuotaModel
     let refresh: () -> Void
     let quit: () -> Void
     var heightChanged: (CGFloat) -> Void = { _ in }
     var showSettings: () -> Void = {}
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    var close: () -> Void = {}
+    // Dynamic Island style: the black shape springs open from the notch's
+    // own size to the full panel; the content fades in just after it starts
+    // growing and fades out first when closing. The window never resizes
+    // during this (its clear parts let clicks through); only the shape moves.
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                ClaudeMascot()
-                Text("Claude").font(.system(size: 14, weight: .semibold))
-                Spacer()
-                Text(model.snapshot?.plan ?? "Account")
-                    .font(.system(size: 10, weight: .semibold))
-                    .padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(.primary.opacity(0.07), in: Capsule())
-            }.padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 14).reportsPanelHeight()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if let snapshot = model.snapshot {
-                        if let general = snapshot.groups.first, !general.windows.isEmpty {
-                            HStack(alignment: .top, spacing: 20) {
-                                ForEach(Array(general.windows.enumerated()), id: \.offset) { _, window in
-                                    primaryMetric(window, single: general.windows.count == 1)
-                                }
-                            }.padding(.horizontal, 22)
-                        } else {
-                            Text("No usage window reported.")
-                                .font(.system(size: 12)).foregroundStyle(.secondary).padding(.horizontal, 22)
+        let open = model.expanded
+        let shape = NotchPanelShape(ear: open ? 10 : 6, radius: open ? 24 : 10)
+        return ZStack(alignment: .top) {
+            shape.fill(Color.black)
+                .frame(width: open ? model.panelWidth : model.notchWidth + 12,
+                       height: open ? max(model.contentHeight, model.topInset) : model.topInset)
+            content
+                .frame(width: model.panelWidth)
+                .opacity(open ? 1 : 0)
+                .scaleEffect(open ? 1 : 0.92, anchor: .top)
+                .animation(open ? .easeOut(duration: 0.22).delay(0.08) : .easeIn(duration: 0.12), value: open)
+                .allowsHitTesting(open)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .environment(\.colorScheme, .dark)
+    }
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            // Clicking the strip behind the notch closes the panel, since the
+            // panel can cover the menu bar pill that opened it.
+            Color.black.opacity(0.001).frame(height: max(model.topInset - 6, 0))
+                .contentShape(Rectangle()).onTapGesture(perform: close)
+            Grid(alignment: .topLeading, horizontalSpacing: 28, verticalSpacing: 14) {
+                GridRow {
+                    HStack(spacing: 8) {
+                        ClaudeMascot(unit: 1.5)
+                        Text("Claude").font(.system(size: 13, weight: .semibold))
+                        badge(model.snapshot?.plan ?? "Account")
+                        Spacer(minLength: 0)
+                    }
+                    if model.grok != nil || model.grokError != nil {
+                        HStack(spacing: 6) {
+                            GrokMark(size: 15).frame(width: 18)
+                            Text("Grok Bot").font(.system(size: 13, weight: .semibold)).lineLimit(1).fixedSize()
+                            if let plan = model.grok?.plan { badge(plan) }
+                            Spacer(minLength: 0)
+                            Button(action: { NSWorkspace.shared.open(URL(string: "https://cursor.com/v2/billing?host=desktop")!) }) {
+                                Image(systemName: "arrow.up.right").font(.system(size: 10)).frame(width: 20, height: 20)
+                            }.buttonStyle(.plain).foregroundStyle(.secondary).help("Open Grok Bot billing")
                         }
-                        // One compact list: other limits, then local Claude Code
-                        // stats (this Mac only). Summary only, no dropdowns.
-                        infoList(claudeRows(snapshot))
-                    } else if model.error == nil {
-                        HStack { ProgressView().controlSize(.small); Text("Loading usage…") }
-                            .font(.system(size: 12)).padding(22)
                     }
-                    if let error = model.error {
-                        Label(error, systemImage: "exclamationmark.circle")
-                            .font(.system(size: 11)).foregroundStyle(.orange)
-                            .padding(.horizontal, 22).fixedSize(horizontal: false, vertical: true)
+                }
+                GridRow {
+                    if let windows = model.snapshot?.groups.first?.windows, !windows.isEmpty {
+                        metric(windows[0])
+                    } else {
+                        Group {
+                            if let error = model.error {
+                                Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } else if model.snapshot == nil {
+                                HStack { ProgressView().controlSize(.small); Text("Loading usage…") }
+                            } else {
+                                Text("No usage window reported.").foregroundStyle(.secondary)
+                            }
+                        }.font(.system(size: 11))
                     }
-                    if model.grok != nil || model.grokError != nil { grokSection }
-                }.padding(.bottom, 10).reportsPanelHeight()
-            }.scrollIndicators(.hidden)
+                    if let grok = model.grok {
+                        metric(grok.window).opacity(model.grokStale ? 0.5 : 1)
+                    } else if let error = model.grokError {
+                        Label(error, systemImage: "exclamationmark.circle").font(.system(size: 11)).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            if model.snapshot != nil, let error = model.error {
+                Label(error, systemImage: "exclamationmark.circle").font(.system(size: 11)).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if model.grok != nil, let error = model.grokError, model.grokStale {
+                Label(error, systemImage: "exclamationmark.circle").font(.system(size: 11)).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if model.showDetails { infoLine.transition(.opacity) }
             HStack(spacing: 7) {
-                Button(action: { refresh() }) { Image(systemName: "arrow.triangle.2.circlepath").frame(width: 25, height: 28) }
+                Button(action: { refresh() }) { Image(systemName: "arrow.triangle.2.circlepath").frame(width: 24, height: 24) }
                     .disabled(model.loading).keyboardShortcut("r").help("Refresh usage")
                 Text(model.loading ? "Syncing…" : model.updated.map { "Synced \($0.formatted(date: .omitted, time: .shortened))" } ?? "Not synced")
                     .font(.system(size: 10))
                 Spacer()
+                // Weekly, activity and Grok Bot breakdown stay hidden until asked for.
+                Button(action: {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { model.showDetails.toggle() }
+                }) {
+                    HStack(spacing: 3) {
+                        Text("Details")
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                            .rotationEffect(.degrees(model.showDetails ? 180 : 0))
+                    }.padding(.horizontal, 9).frame(height: 22)
+                        .background(.primary.opacity(model.showDetails ? 0.14 : 0.08), in: Capsule())
+                }.help(model.showDetails ? "Hide details" : "Show details")
                 if model.openAtLogin != nil {
-                    // Settings: opens the app options menu.
-                    Button(action: showSettings) { Image(systemName: "gearshape").frame(width: 28, height: 28) }
-                        .help("Settings")
+                    Button(action: showSettings) { Image(systemName: "gearshape").frame(width: 24, height: 24) }.help("Settings")
                 }
                 Button(action: { NSWorkspace.shared.open(URL(string: "https://claude.ai/settings/usage")!) }) {
-                    Image(systemName: "arrow.up.right").frame(width: 28, height: 28)
+                    Image(systemName: "arrow.up.right").frame(width: 24, height: 24)
                 }.help("Open usage & billing")
-                Button(action: quit) { Image(systemName: "power").frame(width: 28, height: 28) }
+                Button(action: quit) { Image(systemName: "power").frame(width: 24, height: 24) }
                     .keyboardShortcut("q").help("Quit")
-            }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
-                .padding(.horizontal, 18).padding(.top, 2).padding(.bottom, 10).reportsPanelHeight()
+            }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary).padding(.top, -6)
         }
+        .padding(.horizontal, 30).padding(.bottom, 12)
+        .fixedSize(horizontal: false, vertical: true)
+        .reportsPanelHeight()
         .onPreferenceChange(PanelHeightKey.self) { heightChanged(ceil($0)) }
-        .background {
-            if reduceTransparency { Color(nsColor: .windowBackgroundColor) }
-            else {
-                FrostedBackground()
-                    .overlay(scheme == .dark ? Color.black.opacity(0.48) : Color.white.opacity(0.35))
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 22))
-        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
     }
-    // Grok Bot: weekly remaining and where the week's usage went.
-    @ViewBuilder private var grokSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Rectangle().fill(.primary.opacity(0.08)).frame(height: 0.5).padding(.horizontal, 22).padding(.top, 4)
-            HStack(spacing: 8) {
-                GrokMark()
-                Text("Grok Bot").font(.system(size: 14, weight: .semibold))
-                Spacer()
-                if let plan = model.grok?.plan {
-                    Text(plan)
-                        .font(.system(size: 10, weight: .semibold))
-                        .padding(.horizontal, 9).padding(.vertical, 5)
-                        .background(.primary.opacity(0.07), in: Capsule())
-                }
-                Button(action: { NSWorkspace.shared.open(URL(string: "https://cursor.com/v2/billing?host=desktop")!) }) {
-                    Image(systemName: "arrow.up.right").font(.system(size: 10)).frame(width: 22, height: 22)
-                }.buttonStyle(.plain).foregroundStyle(.secondary).help("Open Grok Bot billing")
-            }.padding(.horizontal, 22)
-            if let grok = model.grok {
-                HStack(alignment: .top, spacing: 20) {
-                    primaryMetric(grok.window, single: false)
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text("Grok Bot share").font(.system(size: 11)).foregroundStyle(.secondary)
-                        HStack(alignment: .firstTextBaseline, spacing: 1) {
-                            Text(model.grokBreakdown.map { "\(Int(($0.total * 100).rounded()))" } ?? "–")
-                                .font(.system(size: 38, weight: .semibold)).tracking(-2)
-                            Text("%").font(.system(size: 20, weight: .medium)).foregroundStyle(.secondary)
-                        }.monospacedDigit()
-                        Text("of the weekly limit; the rest went to other apps")
-                            .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                }.padding(.horizontal, 22).opacity(model.grokStale ? 0.5 : 1)
-                if let breakdown = model.grokBreakdown, breakdown.total > 0 {
-                    infoList([("You", percentText(breakdown.you)), ("Routines", percentText(breakdown.routines)),
-                              ("Bot-to-Bot", percentText(breakdown.botToBot))])
-                }
-            }
-            if let error = model.grokError, model.grok == nil || model.grokStale {
-                Label(error, systemImage: "exclamationmark.circle")
-                    .font(.system(size: 11)).foregroundStyle(.orange)
-                    .padding(.horizontal, 22).fixedSize(horizontal: false, vertical: true)
-            }
-        }
+    private func badge(_ text: String) -> some View {
+        Text(text).font(.system(size: 10, weight: .semibold)).lineLimit(1).fixedSize()
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(.primary.opacity(0.1), in: Capsule())
     }
-    private func claudeRows(_ snapshot: QuotaSnapshot) -> [(String, String)] {
-        var rows = snapshot.groups.dropFirst().map { group in
+    // Simple rows under the numbers: Claude's other limits and local
+    // activity (this Mac only), then where Grok Bot's week went.
+    private var infoLine: some View {
+        var claude: [(String, String)] = (model.snapshot?.groups.first?.windows.dropFirst() ?? []).map { ($0.label, "\($0.remaining)%") }
+        claude += (model.snapshot?.groups.dropFirst() ?? []).map { group in
             (group.name, group.windows.map { "\($0.remaining)%" }.joined(separator: " / "))
         }
-        // Always shown, so the row never vanishes while the logs are scanned.
         if let stats = model.insights.stats, !stats.isEmpty {
-            rows.append(("Activity", "\(compactCount(stats.today)) today" + (stats.streak > 0 ? " · \(stats.streak)d streak" : "")))
+            claude.append(("Activity", "\(compactCount(stats.today)) today" + (stats.streak > 0 ? " · \(stats.streak)d streak" : "")))
         } else {
-            rows.append(("Activity", model.insightsLoading || model.insightsUpdated == nil ? "Loading…" : "No activity yet"))
+            claude.append(("Activity", model.insightsLoading || model.insightsUpdated == nil ? "Loading…" : "No activity yet"))
         }
-        return rows
-    }
-    // Compact rows in one rounded group: name left, value right, hairlines between.
-    @ViewBuilder private func infoList(_ rows: [(String, String)]) -> some View {
-        if !rows.isEmpty {
-            VStack(spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                    if index > 0 { Rectangle().fill(.primary.opacity(0.07)).frame(height: 0.5) }
-                    HStack(spacing: 8) {
-                        Text(row.0).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                        Spacer(minLength: 8)
-                        Text(row.1).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.middle)
-                    }.padding(.vertical, 7)
-                }
-            }.padding(.horizontal, 12)
-                .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
-                .padding(.horizontal, 14)
+        var grok: [(String, String)] = []
+        if let breakdown = model.grokBreakdown, breakdown.total > 0 {
+            grok = [("Grok Bot share", percentText(breakdown.total)), ("You", percentText(breakdown.you)), ("Bot-to-Bot", percentText(breakdown.botToBot))]
         }
+        return VStack(spacing: 0) {
+            ForEach(Array([claude, grok].filter { !$0.isEmpty }.enumerated()), id: \.offset) { index, row in
+                if index > 0 { Rectangle().fill(.primary.opacity(0.08)).frame(height: 0.5) }
+                HStack(spacing: 0) {
+                    ForEach(Array(row.enumerated()), id: \.offset) { index, item in
+                        if index > 0 { Spacer(minLength: 10) }
+                        HStack(spacing: 4) {
+                            Text(item.0).font(.system(size: 11, weight: .medium))
+                            Text(item.1).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
+                        }.lineLimit(1).fixedSize()
+                    }
+                }.padding(.vertical, 7)
+            }
+        }.padding(.horizontal, 12)
+            .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, -8)
     }
     private func percentText(_ fraction: Double) -> String {
         let value = fraction * 100
         return value.formatted(.number.precision(.fractionLength(value < 10 ? 0...1 : 0...0))) + "%"
     }
-    private func primaryMetric(_ window: QuotaWindow, single: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
+    private func metric(_ window: QuotaWindow) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
             Text("\(window.label) remaining").font(.system(size: 11)).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 1) {
-                Text("\(window.remaining)").font(.system(size: single ? 50 : 38, weight: .semibold)).tracking(-2)
-                Text("%").font(.system(size: single ? 28 : 20, weight: .medium)).foregroundStyle(.secondary)
+                Text("\(window.remaining)").font(.system(size: 24, weight: .semibold)).tracking(-0.5)
+                Text("%").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
             }.monospacedDigit()
-            meter(window, color: .primary, height: 5)
-            Text(resetText(window)).font(.system(size: 10)).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            meter(window, height: 4).frame(width: 110)
+            Text(resetPhrase(window)).font(.system(size: 10)).foregroundStyle(.secondary)
+                .lineLimit(1)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
-    private func meter(_ window: QuotaWindow, color: Color, height: CGFloat) -> some View {
+    private func meter(_ window: QuotaWindow, height: CGFloat) -> some View {
         GeometryReader { geometry in
             HStack(spacing: 3) {
                 ForEach(0..<20) { index in
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(index < Int(ceil(Double(window.remaining) / 5)) ? (window.remaining <= 10 ? Color.orange : color) : .primary.opacity(0.1))
+                        .fill(index < Int(ceil(Double(window.remaining) / 5)) ? (window.remaining <= 10 ? Color.orange : .primary) : .primary.opacity(0.12))
                 }
             }.frame(width: geometry.size.width)
         }.frame(height: height).accessibilityLabel("\(window.remaining) percent remaining")
     }
-    private func resetText(_ window: QuotaWindow) -> String { resetPhrase(window) }
 }
 
 final class QuotaHostingView: NSHostingView<QuotaPanel> {
@@ -558,7 +582,10 @@ final class QuotaHostingView: NSHostingView<QuotaPanel> {
 final class QuotaWindowPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
-    override func cancelOperation(_ sender: Any?) { orderOut(nil) }
+    var onCancel: () -> Void = {}
+    override func cancelOperation(_ sender: Any?) { onCancel() }
+    // Allow sitting over the menu bar and notch.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
@@ -567,7 +594,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var outsideMonitor: Any?
     private var localMonitor: Any?
     private let model = QuotaModel()
-    private var contentHeight: CGFloat = 474
+    private var contentHeight: CGFloat = 260
     private var lastAttempt: Date?
     private var retryNotBefore: Date?
     private var backoff: TimeInterval = 0
@@ -582,7 +609,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         statusItem.button?.sendAction(on: [.leftMouseUp])
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        panel.hasShadow = false
         panel.level = .popUpMenu
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         // A nonactivating panel must not implicitly hide on app deactivation:
@@ -593,8 +620,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                                                        heightChanged: { [weak self] height in
             guard let self, height > 0, abs(height - self.contentHeight) > 0.5 else { return }
             self.contentHeight = height
-            if self.panel.isVisible { self.positionPanel() }
-        }, showSettings: { [weak self] in self?.showSettingsMenu() }))
+            // Animate the black shape to the new height (e.g. details shown).
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { self.model.contentHeight = height }
+            // The window only grows, and only if the content outgrows it.
+            if self.panel.isVisible, height + 16 > self.panel.frame.height { self.positionPanel() }
+        }, showSettings: { [weak self] in self?.showSettingsMenu() }, close: { [weak self] in self?.hidePanel() }))
+        panel.onCancel = { [weak self] in self?.hidePanel() }
         host.sizingOptions = []
         panel.contentView = host
         outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
@@ -602,7 +633,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
             guard let self, self.panel.isVisible else { return event }
-            if event.type == .keyDown && event.keyCode == 53 { self.panel.orderOut(nil); return nil }
+            if event.type == .keyDown && event.keyCode == 53 { self.hidePanel(); return nil }
             if event.type != .keyDown { self.dismissIfOutside() }
             return event
         }
@@ -733,8 +764,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return false
     }
     private func showPanel() {
+        if !panel.isVisible {
+            var instant = Transaction(); instant.disablesAnimations = true
+            withTransaction(instant) { model.expanded = false }
+        }
         positionPanel()
-        panel.makeKeyAndOrderFront(nil)
+        if !panel.isVisible || !model.expanded {
+            panel.makeKeyAndOrderFront(nil)
+            panel.displayIfNeeded()
+            // Next pass, so the closed shape is drawn first and the spring has a start.
+            DispatchQueue.main.async { [weak self] in
+                withAnimation(.spring(response: 0.45, dampingFraction: 0.74)) { self?.model.expanded = true }
+            }
+        }
         // Opening the panel only re-checks when the last check is over a minute old.
         if lastAttempt.map({ Date().timeIntervalSince($0) > 60 }) ?? true { refresh() }
     }
@@ -747,8 +789,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let point = NSEvent.mouseLocation
         // Status-item events can be routed through a system window, so compare
         // screen coordinates instead of relying on NSEvent.window identity.
-        guard shouldDismissQuotaPanel(at: point, panelFrame: panel.frame, statusFrame: statusButtonFrame) else { return }
-        panel.orderOut(nil)
+        guard shouldDismissQuotaPanel(at: point, panelFrame: panelVisibleFrame, statusFrame: statusButtonFrame) else { return }
+        hidePanel()
+    }
+    // The window is padded for the spring; clicks in that clear margin count as outside.
+    private var panelVisibleFrame: NSRect {
+        let frame = panel.frame
+        return NSRect(x: frame.midX - model.panelWidth / 2, y: frame.maxY - model.contentHeight, width: model.panelWidth, height: model.contentHeight)
+    }
+    // Shrinks back into the notch, then hides the window.
+    private func hidePanel() {
+        guard panel.isVisible, model.expanded else { return }
+        withAnimation(.spring(response: 0.3, dampingFraction: 1)) { model.expanded = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self, !self.model.expanded else { return }
+            self.panel.orderOut(nil)
+        }
     }
     @objc private func screenChanged() { if panel.isVisible { positionPanel() } }
     private func positionPanel() {
@@ -758,11 +814,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         guard let screen = anchorFrame.flatMap({ anchor in
             NSScreen.screens.first { $0.frame.contains(NSPoint(x: anchor.midX, y: anchor.midY)) }
         }) ?? NSScreen.main else { return }
-        let anchor = anchorFrame ?? NSRect(x: screen.visibleFrame.maxX - 30, y: screen.visibleFrame.maxY, width: 20, height: 20)
-        panel.setFrame(quotaPanelFrame(anchor: anchor, visibleFrame: screen.visibleFrame, height: contentHeight), display: true)
+        // Notch height, or the menu bar's height on screens without a notch.
+        let inset = screen.safeAreaInsets.top > 0 ? screen.safeAreaInsets.top : screen.frame.maxY - screen.visibleFrame.maxY
+        if model.topInset != inset { model.topInset = inset }
+        var notch: CGFloat = 0
+        if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea { notch = screen.frame.width - left.width - right.width }
+        // No notch: start from a small pill-sized tab instead.
+        if notch <= 0 { notch = 185 }
+        if model.notchWidth != notch { model.notchWidth = notch }
+        let width = min(440, screen.frame.width - 44)
+        if model.panelWidth != width { model.panelWidth = width }
+        // Tall enough for the panel with details, so it never resizes mid-animation.
+        let frame = quotaPanelFrame(screenFrame: screen.frame, height: max(contentHeight, 400))
+        if panel.frame != frame { panel.setFrame(frame, display: true) }
     }
     @objc private func togglePopover() {
-        if panel.isVisible { panel.orderOut(nil) }
+        if panel.isVisible && model.expanded { hidePanel() }
         else { showPanel() }
     }
     private func showUsage(_ snapshot: QuotaSnapshot, stale: Bool) { updateMenuBar() }
