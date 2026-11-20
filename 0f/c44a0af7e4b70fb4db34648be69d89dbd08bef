@@ -1,0 +1,45 @@
+support/Info.plist
+  s_ff8ef53b0914dd::t_7e36af75df0b96 9-10
+Sources/Brim/AlertIsland.swift
+  s_ff8ef53b0914dd::t_c032a4aa38ee48 1-135
+scripts/signing.sh
+  s_ff8ef53b0914dd::t_5bd1fea086604f 1-55
+Sources/Brim/TodoistViews.swift
+  s_ff8ef53b0914dd::t_001b5d89d7991e 95-96,99-105,125,129-136,175-181,183,221-223
+  s_ff8ef53b0914dd::t_fe755bf7140084 4-5,10,12-13,20-31,42-43,45,50-56,59-63,65-66,70,75,81,86-87
+  s_ff8ef53b0914dd::t_213cf5489c8f28 107,115
+Sources/Brim/Todoist.swift
+  s_ff8ef53b0914dd::t_7e36af75df0b96 4,6,13
+Sources/Brim/NowPlayingViews.swift
+  s_ff8ef53b0914dd::t_887059a615930f 177,270-271,284,289
+  s_ff8ef53b0914dd::t_36069d7049342d 145-147,151,153,162,164-176,178-183,195-229,233-234,239-240,249-252,255-269,272-283,285-288,295-296,299,305,313-317
+scripts/install.sh
+  s_ff8ef53b0914dd::t_28700c6d28d9c4 45-47
+Sources/Brim/main.swift
+  s_ff8ef53b0914dd::t_5345f9947013bb 441-453,939
+  s_ff8ef53b0914dd::t_36069d7049342d 299-300
+  s_ff8ef53b0914dd::t_013a2a14146e38 634-645,649,935-938,940-945,947-953,955
+  s_ff8ef53b0914dd::t_001b5d89d7991e 301-302,405,454-455,457,631-633,648,650,674,706,716,865,922-932,934,946
+  s_ff8ef53b0914dd::t_fb71f95d7d3482 707-715
+  s_ff8ef53b0914dd::t_04f980df41f26e 933
+Sources/Brim/Reminders.swift
+  s_ff8ef53b0914dd::t_213cf5489c8f28 109-137,139-142,144,146-149
+  s_ff8ef53b0914dd::t_7e36af75df0b96 1-6,19-33,35-44,47-60,63-78,81-108,138,143,145,150-155
+  s_ff8ef53b0914dd::t_04f980df41f26e 7-18,34,45-46,61-62,79-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0fc44a0af7e4b70fb4db34648be69d89dbd08bef",
+  "prompts": {},
+  "sessions": {
+    "s_ff8ef53b0914dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "55fbac14-ad2a-4dfa-b066-036e86f974a0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
