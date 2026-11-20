@@ -1,3 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="How Brim's voice typing picked Whisper over Apple's engines for Indonesian, and cut send time from ~10 s to 2–3 s, with the measured numbers.">
+<meta property="og:title" content="Brim voice, measured.">
+<meta property="og:description" content="Whisper vs Apple speech for Indonesian voice typing on a Mac: accuracy, speed, and what we fixed.">
+<meta property="og:type" content="article">
+<meta name="color-scheme" content="light dark">
+<style>body{margin:0}img{max-width:100%}[hidden]{display:none!important}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
 <title>Brim Voice Benchmark</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -166,6 +177,8 @@ section { display: grid; gap: 40px; }
 footer { border-top: 1px solid var(--hairline); padding-top: 20px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
 </style>
 
+</head>
+<body>
 <main>
   <header class="hero">
     <div class="kicker"><span class="sq signal"></span>Brim · voice typing for macOS</div>
@@ -342,3 +355,6 @@ footer { border-top: 1px solid var(--hairline); padding-top: 20px; font-size: 13
 
   <footer><span>Runs on the Mac by default: Apple's on-device recognizer for live words, Whisper (whisper.cpp, MIT) for the final text.</span><span>The Apple server option sends audio to Apple, like Mac Dictation.</span></footer>
 </main>
+
+</body>
+</html>
