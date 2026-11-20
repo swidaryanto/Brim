@@ -11,6 +11,7 @@ final class VoiceModel: ObservableObject {
         case cleaning
         case preview(text: String, send: Bool)
         case failed(String)
+        case sent(String)
     }
     @Published var phase: Phase = .idle
     @Published var live = ""
@@ -100,6 +101,8 @@ struct VoiceIslandView: View {
                 Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
                     .lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
             }
+        case .sent(let text):
+            row(symbol: "checkmark.circle.fill", tint: .green, title: "Sent", detail: text, busy: false)
         case .failed(let message):
             row(symbol: "exclamationmark.triangle.fill", tint: .orange, title: message, detail: nil, busy: false)
         }
@@ -162,6 +165,7 @@ final class VoiceTyping {
     private var listener: VoiceSource?
     private var trustTimer: Timer?
     private var limitWork: DispatchWorkItem?
+    private var sendWork: DispatchWorkItem?
     var willShow: () -> Void = {}
     var didHide: () -> Void = {}
     // Recording starts (true) or stops (false): music pauses meanwhile, so
@@ -277,7 +281,17 @@ final class VoiceTyping {
             taskLog("voice engine=\(engine)")
             listener.onStatus = { [weak self] message in DispatchQueue.main.async { self?.voice.phase = .preparing(message) } }
             listener.onLevel = { [weak self] level in DispatchQueue.main.async { self?.voice.level = level } }
-            listener.onText = { [weak self] text in self?.voice.live = text }
+            listener.onText = { [weak self] text in
+                guard let self else { return }
+                self.voice.live = text
+                // "kirim" / "send" heard as the latest word: stop after half a
+                // second without new words (no waiting for Apple to finalize).
+                self.sendWork?.cancel()
+                guard Self.endsWithSend(text) else { return }
+                let work = DispatchWorkItem { [weak self] in self?.finish(send: true) }
+                self.sendWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+            }
             // Show "Listening" as soon as the mic records, before the model is ready.
             listener.onMicLive = { [weak self] in
                 DispatchQueue.main.async {
@@ -316,11 +330,12 @@ final class VoiceTyping {
         var send = wanted
         guard case .listening = voice.phase, let listener else { return }
         limitWork?.cancel()
+        sendWork?.cancel()
         NSSound(named: "Pop")?.play()
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { voice.phase = .cleaning }
         Task { @MainActor in
             // Keep recording a moment, so the last word isn't cut off.
-            try? await Task.sleep(nanoseconds: 700_000_000)
+            try? await Task.sleep(nanoseconds: wanted ? 250_000_000 : 700_000_000)
             var heard = await listener.stop()
             if Self.debugWords { taskLog("voice dry heard=\(heard)") }
             self.listener = nil
@@ -338,9 +353,12 @@ final class VoiceTyping {
             // Said "kirim": no preview, type it and press Return right away.
             if Self.debugWords { taskLog("voice dry typed=\(clean)") }
             if send {
-                close()
-                if Self.dryRun { return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { VoiceKeys.type(clean, thenReturn: true) }
+                // Type and send now; the notch shows what was sent for a moment.
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { voice.phase = .sent(clean) }
+                if !Self.dryRun { VoiceKeys.type(clean, thenReturn: true) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in
+                    if case .sent = self?.voice.phase { self?.close() }
+                }
                 return
             }
             withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { voice.phase = .preview(text: clean, send: false) }
@@ -399,14 +417,15 @@ final class VoiceTyping {
         return last == "kirim" || last == "send"
     }
     static func beforeLastSendWord(_ text: String) -> String? {
-        let pattern = #"(?i)[\s,.!?]*\b(kirim|send)\b"#
+        let pattern = #"(?i)[^\p{L}\p{N}]*\b(kirim|send)\b"#
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let match = regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).last,
               let range = Range(match.range, in: text) else { return nil }
         return String(text[..<range.lowerBound])
     }
     static func dropSendWord(_ text: String) -> String {
-        guard let range = text.range(of: #"(?i)[\s,.!]*(kirim|send)[\s.!]*$"#, options: .regularExpression) else { return text }
+        // "kirim" / "send" at the end, with any punctuation or symbols around it.
+        guard let range = text.range(of: #"(?i)[^\p{L}\p{N}]*\b(kirim|send)\b[^\p{L}\p{N}]*$"#, options: .regularExpression) else { return text }
         return String(text[..<range.lowerBound])
     }
 }

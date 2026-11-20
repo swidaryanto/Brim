@@ -19,7 +19,16 @@ enum Whisper {
 
     // Runs Whisper on a 16 kHz WAV file. Language is detected per recording,
     // so English stays English and Indonesian stays Indonesian.
-    static func transcribe(_ file: URL) async -> String? {
+    // The live pass in flight, stopped when the final pass starts.
+    private static var liveProcess: Process?
+    private static let liveLock = NSLock()
+    static func stopLivePass() {
+        liveLock.lock(); defer { liveLock.unlock() }
+        if let process = liveProcess, process.isRunning { process.terminate() }
+        liveProcess = nil
+    }
+
+    static func transcribe(_ file: URL, live: Bool = false) async -> String? {
         guard let binary else { return nil }
         return await withCheckedContinuation { done in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -29,6 +38,7 @@ enum Whisper {
                 process.standardOutput = output
                 process.standardError = FileHandle.nullDevice
                 guard (try? process.run()) != nil else { done.resume(returning: nil); return }
+                if live { liveLock.lock(); liveProcess = process; liveLock.unlock() }
                 let timeout = DispatchWorkItem { if process.isRunning { process.terminate() } }
                 DispatchQueue.global().asyncAfter(deadline: .now() + 20, execute: timeout)
                 let data = output.fileHandleForReading.readDataToEndOfFile()
@@ -39,9 +49,34 @@ enum Whisper {
                 let text = raw.replacingOccurrences(of: #"\[[^\]]*\]|\([^)]*\)"#, with: " ", options: .regularExpression)
                     .split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
                     .filter { !$0.isEmpty }.joined(separator: " ")
-                done.resume(returning: text.isEmpty ? nil : text)
+                done.resume(returning: text.isEmpty ? nil : sentenceCase(text))
             }
         }
+    }
+
+    // Indonesian and English only use Latin letters.
+    static func looksLatin(_ text: String) -> Bool {
+        text.unicodeScalars.allSatisfy { $0.isASCII || (0x00C0...0x024F).contains($0.value) || CharacterSet.punctuationCharacters.contains($0) || CharacterSet.whitespaces.contains($0) }
+    }
+
+    // Whisper sometimes answers in capitals on short clips; make that a
+    // normal sentence. Mixed-case text is left alone.
+    static let acronyms: Set<String> = ["API", "PR", "BRI", "BCA", "AI", "UI", "UX", "URL", "HUD", "OK", "CEO", "HR", "QA", "PDF", "USB", "WIB", "MAC"]
+    static func sentenceCase(_ text: String) -> String {
+        let letters = text.filter(\.isLetter)
+        if letters.count > 3, letters == letters.uppercased() {
+            let lower = text.lowercased()
+            return lower.prefix(1).uppercased() + lower.dropFirst()
+        }
+        // Single shouted words ("TES ke tiga"): normal case, keeping acronyms.
+        var first = true
+        return text.split(separator: " ", omittingEmptySubsequences: false).map { word -> String in
+            defer { first = false }
+            let core = word.filter(\.isLetter)
+            guard core.count >= 3, core == core.uppercased(), !acronyms.contains(core) else { return String(word) }
+            let lower = word.lowercased()
+            return first ? lower.prefix(1).uppercased() + lower.dropFirst() : lower
+        }.joined(separator: " ")
     }
 
     // The very first run sets up the graphics shaders (~10 s); do it early
@@ -69,11 +104,29 @@ enum Whisper {
 final class WhisperListener: VoiceSource {
     private let live = VoiceListener()
     private var file: AVAudioFile?
+    // Audio so far (16 kHz mono), re-read by Whisper every ~2 s so the notch
+    // shows the same accurate words that will be typed.
+    private var samples: [Float] = []
+    private var refresh: Timer?
+    private var busy = false
+    private var whisperText: String?
+    private var stopped = false
+    private var textHandler: (String) -> Void = { _ in }
+    private var appleText = ""
+
+    // Whisper's words, then only the words Apple has heard beyond them (the
+    // newest ones, not yet re-read by Whisper), so nothing shows twice.
+    private func showLive() {
+        guard let whisper = whisperText else { textHandler(appleText); return }
+        let covered = whisper.split(whereSeparator: \.isWhitespace).count
+        let newer = appleText.split(whereSeparator: \.isWhitespace).dropFirst(covered)
+        textHandler(newer.isEmpty ? whisper : whisper + " " + newer.joined(separator: " "))
+    }
     private var converter: AVAudioConverter?
     private let lock = NSLock()
     private let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
 
-    var onText: (String) -> Void { get { live.onText } set { live.onText = newValue } }
+    var onText: (String) -> Void { get { textHandler } set { textHandler = newValue } }
     var onFinalWord: (String) -> Void { get { live.onFinalWord } set { live.onFinalWord = newValue } }
     var onLevel: (Float) -> Void { get { live.onLevel } set { live.onLevel = newValue } }
     var onStatus: (String) -> Void { get { live.onStatus } set { live.onStatus = newValue } }
@@ -85,7 +138,49 @@ final class WhisperListener: VoiceSource {
         file = try AVAudioFile(forWriting: Whisper.recording, settings: Whisper.wavSettings,
                                commonFormat: .pcmFormatFloat32, interleaved: false)
         live.onBuffer = { [weak self] buffer in self?.record(buffer) }
+        samples = []; whisperText = nil; busy = false; stopped = false
+        // Apple's words show instantly until Whisper's first pass is in;
+        // after that, Whisper's text plus Apple's newest words in progress.
+        live.onText = { [weak self] apple in
+            guard let self else { return }
+            self.appleText = apple
+            self.showLive()
+        }
         try await live.start(locale: locale)
+        DispatchQueue.main.async {
+            self.refresh = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.liveRefresh() }
+        }
+    }
+
+    private func liveRefresh() {
+        guard !busy, !stopped else { return }
+        lock.lock(); let snapshot = samples; lock.unlock()
+        guard snapshot.count > 24000 else { return }   // under 1.5 s: too short to read well
+        busy = true
+        let url = Whisper.recording.deletingLastPathComponent().appendingPathComponent("voice-live.wav")
+        DispatchQueue.global(qos: .userInitiated).async {
+            Self.write(snapshot, to: url)
+            Task { @MainActor [weak self] in
+                let text = await Whisper.transcribe(url, live: true)
+                guard let self else { return }
+                self.busy = false
+                // A very short clip can be mistaken for another language and
+                // come back in another script; keep the last good text then.
+                guard !self.stopped, let text, Whisper.looksLatin(text) else { return }
+                self.whisperText = text
+                self.showLive()
+            }
+        }
+    }
+
+    private static func write(_ samples: [Float], to url: URL) {
+        guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else { return }
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        samples.withUnsafeBufferPointer { source in buffer.floatChannelData![0].update(from: source.baseAddress!, count: samples.count) }
+        try? FileManager.default.removeItem(at: url)
+        guard let file = try? AVAudioFile(forWriting: url, settings: Whisper.wavSettings, commonFormat: .pcmFormatFloat32, interleaved: false) else { return }
+        try? file.write(from: buffer)
     }
 
     private func record(_ buffer: AVAudioPCMBuffer) {
@@ -103,16 +198,23 @@ final class WhisperListener: VoiceSource {
             status.pointee = .haveData
             return buffer
         }
-        if error == nil, out.frameLength > 0 { try? file.write(from: out) }
+        if error == nil, out.frameLength > 0 {
+            try? file.write(from: out)
+            if let data = out.floatChannelData?[0] { samples.append(contentsOf: UnsafeBufferPointer(start: data, count: Int(out.frameLength))) }
+        }
     }
 
     func stop() async -> String {
+        stopped = true
+        refresh?.invalidate()
+        Whisper.stopLivePass()
         let apple = await live.stop()
         lock.lock(); file = nil; converter = nil; lock.unlock()
         let started = Date()
-        if let text = await Whisper.transcribe(Whisper.recording) {
+        if let text = await Whisper.transcribe(Whisper.recording), Whisper.looksLatin(text) {
             taskLog("voice whisper \(String(format: "%.1f", Date().timeIntervalSince(started)))s")
             if VoiceTyping.debugWords { taskLog("voice dry apple=\(apple) whisper=\(text)") }
+            await MainActor.run { textHandler(text) }
             return text
         }
         taskLog("voice whisper failed, using Apple text")
@@ -120,6 +222,9 @@ final class WhisperListener: VoiceSource {
     }
 
     func cancel() {
+        stopped = true
+        refresh?.invalidate()
+        Whisper.stopLivePass()
         live.cancel()
         lock.lock(); file = nil; converter = nil; lock.unlock()
     }

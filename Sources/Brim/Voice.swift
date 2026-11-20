@@ -24,7 +24,7 @@ final class VoiceListener {
     private var input: AsyncStream<AnalyzerInput>.Continuation?
     private var results: Task<Void, Never>?
     private var finalText = ""
-    private var volatileText = ""
+    private(set) var volatileText = ""
 
     // Names and English words the Indonesian model might not expect.
     static let words = ["Brim", "Claude", "Claude Code", "Todoist", "Figma", "Grok", "T3", "Orca", "notch", "tab", "API", "token",
