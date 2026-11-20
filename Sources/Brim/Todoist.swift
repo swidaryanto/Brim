@@ -1,14 +1,16 @@
 import AppKit
 import Foundation
 
-// One Todoist task due today or overdue.
+// One task due today or overdue, from Todoist or the Reminders app.
 struct TodoTask: Identifiable, Equatable {
+    enum Source { case todoist, reminders }
     let id: String
     let content: String
     let priority: Int        // 1 normal ... 4 urgent (Todoist's "p1")
     let due: Date?
     let hasTime: Bool
     let recurring: Bool
+    var source: Source = .todoist
 
     func overdue(now: Date = Date(), calendar: Calendar = .current) -> Bool {
         guard let due else { return false }

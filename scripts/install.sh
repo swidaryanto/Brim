@@ -42,7 +42,9 @@ ditto "$binary_dir/Brim_Brim.bundle" "$app_dir/Contents/Resources/Brim_Brim.bund
 clang -dynamiclib -fobjc-arc -O2 -framework Foundation -isysroot "${SDKROOT:-$(xcrun --show-sdk-path)}" \
   "$project_dir/support/nowplaying/NowPlayingHelper.m" -o "$app_dir/Contents/Resources/libBrimNowPlaying.dylib"
 cp "$project_dir/support/nowplaying/nowplaying.pl" "$app_dir/Contents/Resources/nowplaying.pl"
-codesign --force --sign - "$app_dir"
+source "$project_dir/scripts/signing.sh"
+codesign --force "${brim_sign_args[@]}" "$app_dir" \
+  || { print -u2 'Local signing failed; signing ad hoc.'; codesign --force --sign - "$app_dir"; }
 codesign --verify --deep --strict "$app_dir"
 # Replace the app only after the new build is ready.
 pkill -x Brim 2>/dev/null || true

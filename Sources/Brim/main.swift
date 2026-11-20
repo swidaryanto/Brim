@@ -296,6 +296,10 @@ final class QuotaModel: ObservableObject {
     @Published var tab: PanelTab = .usage
     // The small Now Playing tab beside the notch while the panel is closed.
     @Published var compactShown = false
+    // The compact tab grown into a small player while hovered.
+    @Published var compactExpanded = false
+    // A task or reminder that is due right now, shown in the compact tab.
+    @Published var compactAlert: String?
     // Grok Bot numbers over 30 minutes old are shown faded.
     var grokStale: Bool { grokUpdated.map { Date().timeIntervalSince($0) > 1800 } ?? true }
 }
@@ -398,6 +402,7 @@ struct QuotaPanel: View {
     @ObservedObject var model: QuotaModel
     @ObservedObject var player: NowPlaying
     @ObservedObject var todoist: Todoist
+    @ObservedObject var reminders: Reminders
     let refresh: () -> Void
     let quit: () -> Void
     var heightChanged: (CGFloat) -> Void = { _ in }
@@ -433,9 +438,23 @@ struct QuotaPanel: View {
             Color.black.opacity(0.001).frame(height: model.notchWidth >= 100 ? max(model.topInset - 6, 0) : 12)
                 .contentShape(Rectangle()).onTapGesture(perform: close)
             // Tucked close under the notch, with a smaller gap to the content below.
-            PanelTabs(selection: $model.tab, musicPlaying: player.playing, tasksOverdue: todoist.overdueCount > 0)
+            if let alert = model.compactAlert {
+                // Due now, while the panel is open: a banner on top. Click to see tasks.
+                Button(action: { model.tab = .tasks; model.compactAlert = nil }) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "bell.fill").foregroundStyle(Color.yellow).symbolEffect(.bounce, value: alert)
+                        Text(alert).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                        Spacer()
+                        Text("Now").font(.system(size: 10)).foregroundStyle(.secondary)
+                    }.padding(.horizontal, 12).frame(height: 30)
+                        .background(Color.yellow.opacity(0.14), in: RoundedRectangle(cornerRadius: 9))
+                }.buttonStyle(.plain).padding(.top, -10).padding(.bottom, 4)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+            PanelTabs(selection: $model.tab, musicPlaying: player.playing,
+                      tasksOverdue: todoist.overdueCount + reminders.tasks.filter { $0.overdue() }.count > 0)
                 .padding(.top, -12).padding(.bottom, -6)
-            if model.tab == .music { MusicPlayerView(player: player) } else if model.tab == .tasks { TasksView(todoist: todoist) } else { Group {
+            if model.tab == .music { MusicPlayerView(player: player) } else if model.tab == .tasks { TasksView(todoist: todoist, reminders: reminders) } else { Group {
             Grid(alignment: .topLeading, horizontalSpacing: 28, verticalSpacing: 14) {
                 GridRow {
                     HStack(spacing: 8) {
@@ -609,10 +628,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private let model = QuotaModel()
     private let player = NowPlaying()
     private let todoist = Todoist()
+    private let reminders = Reminders()
+    private var alertCheck = Date()
+    private var alerted = Set<String>()
+    private lazy var island: AlertIsland = {
+        let island = AlertIsland(model: model)
+        island.onDone = { [weak self] task in
+            if task.source == .reminders { self?.reminders.complete(task) } else { self?.todoist.complete(task) }
+        }
+        island.onShow = { [weak self] in
+            self?.model.tab = .tasks
+            self?.showPanel()
+        }
+        island.onClosed = { [weak self] in self?.updateCompact() }
+        return island
+    }()
     private var playerWatch: AnyCancellable?
     private lazy var compact = NowPlayingCompact(model: model, player: player) { [weak self] in
-        self?.model.tab = .music
-        self?.showPanel()
+        guard let self else { return }
+        self.model.tab = .music
+        self.showPanel()
     }
     private var contentHeight: CGFloat = 260
     private var lastAttempt: Date?
@@ -636,7 +671,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // AppKit can leave isVisible true even while the panel is hidden.
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        let host = QuotaHostingView(rootView: QuotaPanel(model: model, player: player, todoist: todoist, refresh: { [weak self] in self?.refresh(force: true) }, quit: { NSApp.terminate(nil) },
+        let host = QuotaHostingView(rootView: QuotaPanel(model: model, player: player, todoist: todoist, reminders: reminders, refresh: { [weak self] in self?.refresh(force: true) }, quit: { NSApp.terminate(nil) },
                                                        heightChanged: { [weak self] height in
             guard let self, height > 0, abs(height - self.contentHeight) > 0.5 else { return }
             self.contentHeight = height
@@ -668,6 +703,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             DispatchQueue.main.async { self?.updateCompact() }
         }
         todoist.start()
+        reminders.start()
+        // For trying the alert: open Brim with --test-alert.
+        if CommandLine.arguments.contains("--test-alert") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                self?.hidePanel()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    self?.showAlert(TodoTask(id: "test", content: "Test alert from Brim", priority: 1, due: Date(), hasTime: true, recurring: false, source: .reminders))
+                }
+            }
+        }
+        Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.checkDueAlerts() }
         setUpOpenAtLogin()
         setUpAlerts()
         applyDisplayMode()
@@ -816,6 +862,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             }
         }
         todoist.refresh(ifOlderThan: 60)
+        reminders.refresh()
         // Opening the panel only re-checks when the last check is over a minute old.
         if lastAttempt.map({ Date().timeIntervalSince($0) > 60 }) ?? true { refresh() }
     }
@@ -872,9 +919,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let width = min(440, screen.frame.width - 44)
         if model.panelWidth != width { model.panelWidth = width }
     }
-    // Shows the small Now Playing tab while music plays and the panel is closed.
+    // A task or reminder with a time pops out of the notch when it is due,
+    // for 8 seconds (or until clicked). Only times passed since the last
+    // check count, so nothing old fires at launch.
+    private func checkDueAlerts() {
+        let now = Date(), since = alertCheck
+        alertCheck = now
+        let due = (todoist.tasks + reminders.tasks).filter { task in
+            guard task.hasTime, let date = task.due else { return false }
+            return date > since && date <= now && !alerted.contains("\(task.id)@\(date.timeIntervalSince1970)")
+        }
+        guard let task = due.first, let date = task.due else { return }
+        taskLog("alert due=\(date.formatted(date: .omitted, time: .shortened)) source=\(task.source)")
+        alerted.insert("\(task.id)@\(date.timeIntervalSince1970)")
+        showAlert(task)
+    }
+    // Panel open: a banner inside it. Otherwise the island grows from the notch.
+    private func showAlert(_ task: TodoTask) {
+        NSSound(named: "Glass")?.play()
+        if panel.isVisible && model.expanded {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { model.compactAlert = task.content }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
+                withAnimation(.spring(response: 0.3, dampingFraction: 1)) { self?.model.compactAlert = nil }
+            }
+            return
+        }
+        guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else { return }
+        updateMetrics(for: screen)
+        compact.set(shown: false, on: nil)
+        island.show(task, on: screen, topInset: model.topInset)
+    }
+    // Shows the small Now Playing tab while music plays, the panel is closed
+    // and no alert is showing.
     private func updateCompact() {
-        let wanted = player.playing && !(panel.isVisible && model.expanded)
+        let wanted = player.playing && !island.isShowing && !(panel.isVisible && model.expanded)
         guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else { return }
         if wanted { updateMetrics(for: screen) }
         compact.set(shown: wanted, on: screen)

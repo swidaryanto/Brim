@@ -142,11 +142,15 @@ struct MusicPlayerView: View {
 
 // Small tab around the notch while music plays and the panel is closed:
 // album art on the left of the notch, moving sound-wave bars on the right.
-// It widens out of the notch with a spring; click it to open the player.
+// Like the iPhone's Dynamic Island, hovering grows it in place into a small
+// player (art, title, controls, progress); moving away shrinks it back.
+// Clicking the art or title opens the full panel on the music tab.
 struct CompactNowPlayingView: View {
     @ObservedObject var model: QuotaModel
     @ObservedObject var player: NowPlaying
+    var open: () -> Void = {}
     static let side: CGFloat = 30
+    static let expandedWidth: CGFloat = 380, expandedHeight: CGFloat = 92
     // A real notch hides the middle, so only art and bars show beside it.
     // Without one, the tab matches the brightness/volume tab: 235pt wide
     // with the song title next to the art.
@@ -155,8 +159,28 @@ struct CompactNowPlayingView: View {
         (hasNotch(model) ? model.notchWidth + side * 2 : 235) + 12
     }
     var body: some View {
-        let shown = model.compactShown
+        let shown = model.compactShown, expanded = shown && model.compactExpanded
         let height = max(model.topInset, 24)
+        ZStack(alignment: .top) {
+            NotchPanelShape(ear: expanded ? 10 : 6, radius: expanded ? 22 : 10).fill(Color.black)
+                .frame(width: expanded ? Self.expandedWidth : (shown ? Self.width(model) : model.notchWidth + 12),
+                       height: expanded ? height + Self.expandedHeight : height)
+            compact(height: height)
+                .frame(width: Self.width(model), height: height)
+                .opacity(shown && !expanded ? 1 : 0)
+                .animation(shown && !expanded ? .easeOut(duration: 0.2).delay(0.1) : .easeIn(duration: 0.1), value: shown && !expanded)
+            expandedPlayer
+                .frame(width: Self.expandedWidth)
+                .padding(.top, height - 2)
+                .opacity(expanded ? 1 : 0)
+                .scaleEffect(expanded ? 1 : 0.92, anchor: .top)
+                .animation(expanded ? .easeOut(duration: 0.16).delay(0.05) : .easeIn(duration: 0.08), value: expanded)
+                .allowsHitTesting(expanded)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .environment(\.colorScheme, .dark)
+    }
+    private func compact(height: CGFloat) -> some View {
         HStack(spacing: 8) {
             ArtworkView(image: player.artwork, size: min(height - 8, 18), corner: 4)
             if !Self.hasNotch(model) {
@@ -168,20 +192,52 @@ struct CompactNowPlayingView: View {
         }
         // Clear of the curved ears, with room on both sides.
         .padding(.horizontal, 16)
-        .opacity(shown ? 1 : 0)
-        .animation(shown ? .easeOut(duration: 0.2).delay(0.1) : .easeIn(duration: 0.1), value: shown)
-        .frame(width: shown ? Self.width(model) : model.notchWidth + 12, height: height)
-        .background(Color.black, in: NotchPanelShape(ear: 6, radius: 10))
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .environment(\.colorScheme, .dark)
+        .contentShape(Rectangle()).onTapGesture(perform: open)
+    }
+    private var expandedPlayer: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    ArtworkView(image: player.artwork, size: 42, corner: 9)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(player.title ?? "").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                        Text(player.artist ?? "").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }.contentShape(Rectangle()).onTapGesture(perform: open).help("Open player")
+                HStack(spacing: 2) {
+                    control("backward.fill", size: 13, help: "Previous", action: player.previous)
+                    control(player.playing ? "pause.fill" : "play.fill", size: 18, help: player.playing ? "Pause" : "Play", action: player.togglePlayPause)
+                    control("forward.fill", size: 13, help: "Next", action: player.next)
+                }
+            }
+            if player.duration > 0 {
+                TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                    let elapsed = player.elapsed(at: context.date)
+                    HStack(spacing: 8) {
+                        Text(timeText(elapsed)).frame(width: 30, alignment: .leading)
+                        SeekBar(progress: elapsed / player.duration) { player.seek(to: $0 * player.duration) }
+                        Text("-" + timeText(max(player.duration - elapsed, 0))).frame(width: 34, alignment: .trailing)
+                    }.font(.system(size: 10)).monospacedDigit().foregroundStyle(.white.opacity(0.6))
+                }
+            }
+        }.padding(.horizontal, 22).padding(.vertical, 6)
+    }
+    private func control(_ symbol: String, size: CGFloat, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: size)).frame(width: 30, height: 30).contentShape(Rectangle())
+        }.buttonStyle(.plain).foregroundStyle(.white).help(help)
     }
 }
 
-// Window for the compact tab, sitting over the menu bar at the notch.
+// Window for the compact tab, sitting over the menu bar at the notch. It is
+// sized for the hovered player; its clear parts let clicks through.
 final class NowPlayingCompact {
     private let model: QuotaModel
     private let panel: CompactPanel
     private var hideWork: DispatchWorkItem?
+    private var hoverWork: DispatchWorkItem?
+    private var monitors: [Any] = []
     init(model: QuotaModel, player: NowPlaying, open: @escaping () -> Void) {
         self.model = model
         panel = CompactPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -190,26 +246,63 @@ final class NowPlayingCompact {
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
-        panel.onClick = open
-        let host = NSHostingView(rootView: CompactNowPlayingView(model: model, player: player))
+        let host = CompactHostingView(rootView: CompactNowPlayingView(model: model, player: player, open: { [weak model] in
+            model?.compactExpanded = false
+            open()
+        }))
         host.sizingOptions = []
         panel.contentView = host
+        // Mouse moves anywhere: no permission needed for watching the pointer.
+        let handler: (NSEvent) -> Void = { [weak self] _ in self?.pointerMoved() }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: handler) { monitors.append(global) }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved, handler: { handler($0); return $0 }) { monitors.append(local) }
+    }
+    // Screen rects of the black shape when compact and when expanded.
+    private var compactRect: NSRect {
+        let frame = panel.frame, width = CompactNowPlayingView.width(model), height = max(model.topInset, 24)
+        return NSRect(x: frame.midX - width / 2, y: frame.maxY - height, width: width, height: height)
+    }
+    private var expandedRect: NSRect {
+        let frame = panel.frame, width = CompactNowPlayingView.expandedWidth
+        let height = max(model.topInset, 24) + CompactNowPlayingView.expandedHeight
+        return NSRect(x: frame.midX - width / 2, y: frame.maxY - height, width: width, height: height)
+    }
+    // Grow almost at once on hover; shrink soon after the pointer leaves
+    // the bigger shape (a tiny wait, so a quick wobble doesn't close it).
+    private func pointerMoved() {
+        guard panel.isVisible, model.compactShown else { return }
+        let point = NSEvent.mouseLocation
+        let inside = (model.compactExpanded ? expandedRect.insetBy(dx: -6, dy: -6) : compactRect).contains(point)
+        if inside == model.compactExpanded { hoverWork?.cancel(); hoverWork = nil; return }
+        guard hoverWork == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.hoverWork = nil
+            let point = NSEvent.mouseLocation
+            let still = (self.model.compactExpanded ? self.expandedRect.insetBy(dx: -6, dy: -6) : self.compactRect).contains(point)
+            guard still == inside, self.model.compactShown else { return }
+            withAnimation(inside ? .spring(response: 0.34, dampingFraction: 0.76) : .spring(response: 0.24, dampingFraction: 0.95)) {
+                self.model.compactExpanded = inside
+            }
+        }
+        hoverWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + (inside ? 0.06 : 0.12), execute: work)
     }
     func set(shown: Bool, on screen: NSScreen?) {
         guard shown != model.compactShown || (shown && !panel.isVisible) else { return }
         hideWork?.cancel()
         if shown, let screen {
-            let width = CompactNowPlayingView.width(model)
-            let height = max(model.topInset, 24)
+            let width = max(CompactNowPlayingView.width(model), CompactNowPlayingView.expandedWidth) + 24
+            let height = max(model.topInset, 24) + CompactNowPlayingView.expandedHeight + 16
             panel.setFrame(NSRect(x: screen.frame.midX - width / 2, y: screen.frame.maxY - height, width: width, height: height), display: false)
             var instant = Transaction(); instant.disablesAnimations = true
-            withTransaction(instant) { model.compactShown = false }
+            withTransaction(instant) { model.compactShown = false; model.compactExpanded = false }
             panel.orderFrontRegardless()
             DispatchQueue.main.async { [weak self] in
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { self?.model.compactShown = true }
             }
         } else if !shown {
-            withAnimation(.spring(response: 0.3, dampingFraction: 1)) { model.compactShown = false }
+            withAnimation(.spring(response: 0.3, dampingFraction: 1)) { model.compactShown = false; model.compactExpanded = false }
             let work = DispatchWorkItem { [weak self] in self?.panel.orderOut(nil) }
             hideWork = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
@@ -217,11 +310,11 @@ final class NowPlayingCompact {
     }
 }
 
+private final class CompactHostingView: NSHostingView<CompactNowPlayingView> {
+    // Controls respond to the first click while another app is active.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 private final class CompactPanel: NSPanel {
-    var onClick: () -> Void = {}
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
-    override func sendEvent(_ event: NSEvent) {
-        if event.type == .leftMouseUp { onClick() }
-        super.sendEvent(event)
-    }
 }
