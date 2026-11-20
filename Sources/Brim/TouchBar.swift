@@ -251,7 +251,7 @@ func usageChipImage(logo: NSImage, window: QuotaWindow?, accent: NSColor, stale:
 // A thin level meter in the usage chips' style, with no bezel. Sliding a
 // finger along it sets the level (0-1).
 // Simple style: the logo and a vertical gauge, like a battery standing up.
-// Dark bar: grey outline. Light bar: solid near-black body. Cyan fill for
+// Dark bar: grey outline, cyan fill. Light bar: darker outline, deep blue fill. Fill for
 // the % left; amber at 20% left, red at 10%.
 func compactChipImage(logo: NSImage, window: QuotaWindow?, stale: Bool) -> NSImage {
     let gauge = NSSize(width: 13, height: 25), gap: CGFloat = 8
@@ -263,8 +263,11 @@ func compactChipImage(logo: NSImage, window: QuotaWindow?, stale: Bool) -> NSIma
                   from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: true, hints: nil)
         let frame = NSRect(x: logo.size.width + gap, y: (30 - gauge.height) / 2, width: gauge.width, height: gauge.height)
         if light {
-            NSColor(white: 0.13, alpha: alpha).setFill()
-            NSBezierPath(roundedRect: frame, xRadius: 4, yRadius: 4).fill()
+            // Light bar: just an outline on the bar's own background.
+            let outline = NSBezierPath(roundedRect: frame.insetBy(dx: 0.75, dy: 0.75), xRadius: 4, yRadius: 4)
+            outline.lineWidth = 1.5
+            NSColor(white: 0.45, alpha: alpha).setStroke()
+            outline.stroke()
         } else {
             let outline = NSBezierPath(roundedRect: frame.insetBy(dx: 0.75, dy: 0.75), xRadius: 4, yRadius: 4)
             outline.lineWidth = 1.5
@@ -272,7 +275,9 @@ func compactChipImage(logo: NSImage, window: QuotaWindow?, stale: Bool) -> NSIma
             outline.stroke()
         }
         let remaining = max(0, min(100, window?.remaining ?? 0))
-        let fill: NSColor = remaining <= 10 ? .systemRed : remaining <= 20 ? .systemOrange : touchBarCyan
+        // On the light bar a deeper blue reads better against the pale background.
+        let blue = light ? NSColor(calibratedRed: 0.0, green: 0.40, blue: 0.80, alpha: 1) : touchBarCyan
+        let fill: NSColor = remaining <= 10 ? .systemRed : remaining <= 20 ? .systemOrange : blue
         let inner = frame.insetBy(dx: 3, dy: 3)
         if window != nil, remaining > 0 {
             let height = max(2, inner.height * CGFloat(remaining) / 100)
