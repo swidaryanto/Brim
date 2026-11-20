@@ -1,16 +1,18 @@
 import AppKit
 import SwiftUI
 
-enum PanelTab { case usage, music }
+enum PanelTab { case usage, music, tasks }
 
-// Round icon tabs at the top of the panel: usage and music.
+// Round icon tabs at the top of the panel: usage, music and tasks.
 struct PanelTabs: View {
     @Binding var selection: PanelTab
     var musicPlaying: Bool
+    var tasksOverdue = false
     var body: some View {
         HStack(spacing: 6) {
             tab(.usage, symbol: "gauge.with.dots.needle.50percent", help: "Usage")
             tab(.music, symbol: "music.note", help: "Now Playing")
+            tab(.tasks, symbol: "checklist", help: "Todoist")
             Spacer()
         }
     }
@@ -26,6 +28,10 @@ struct PanelTabs: View {
                     // A dot on the music tab while something plays.
                     if value == .music && musicPlaying && !selected {
                         Circle().fill(Color.green).frame(width: 4, height: 4).offset(x: -5, y: 3)
+                    }
+                    // A red dot on the tasks tab while something is overdue.
+                    if value == .tasks && tasksOverdue && !selected {
+                        Circle().fill(Color.red).frame(width: 4, height: 4).offset(x: -5, y: 3)
                     }
                 }
         }.buttonStyle(.plain).help(help)

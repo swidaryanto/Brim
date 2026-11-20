@@ -397,6 +397,7 @@ struct NotchPanelShape: Shape {
 struct QuotaPanel: View {
     @ObservedObject var model: QuotaModel
     @ObservedObject var player: NowPlaying
+    @ObservedObject var todoist: Todoist
     let refresh: () -> Void
     let quit: () -> Void
     var heightChanged: (CGFloat) -> Void = { _ in }
@@ -432,8 +433,9 @@ struct QuotaPanel: View {
             Color.black.opacity(0.001).frame(height: model.notchWidth >= 100 ? max(model.topInset - 6, 0) : 12)
                 .contentShape(Rectangle()).onTapGesture(perform: close)
             // Tucked close under the notch, with a smaller gap to the content below.
-            PanelTabs(selection: $model.tab, musicPlaying: player.playing).padding(.top, -12).padding(.bottom, -6)
-            if model.tab == .music { MusicPlayerView(player: player) } else { Group {
+            PanelTabs(selection: $model.tab, musicPlaying: player.playing, tasksOverdue: todoist.overdueCount > 0)
+                .padding(.top, -12).padding(.bottom, -6)
+            if model.tab == .music { MusicPlayerView(player: player) } else if model.tab == .tasks { TasksView(todoist: todoist) } else { Group {
             Grid(alignment: .topLeading, horizontalSpacing: 28, verticalSpacing: 14) {
                 GridRow {
                     HStack(spacing: 8) {
@@ -606,6 +608,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var localMonitor: Any?
     private let model = QuotaModel()
     private let player = NowPlaying()
+    private let todoist = Todoist()
     private var playerWatch: AnyCancellable?
     private lazy var compact = NowPlayingCompact(model: model, player: player) { [weak self] in
         self?.model.tab = .music
@@ -633,7 +636,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // AppKit can leave isVisible true even while the panel is hidden.
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        let host = QuotaHostingView(rootView: QuotaPanel(model: model, player: player, refresh: { [weak self] in self?.refresh(force: true) }, quit: { NSApp.terminate(nil) },
+        let host = QuotaHostingView(rootView: QuotaPanel(model: model, player: player, todoist: todoist, refresh: { [weak self] in self?.refresh(force: true) }, quit: { NSApp.terminate(nil) },
                                                        heightChanged: { [weak self] height in
             guard let self, height > 0, abs(height - self.contentHeight) > 0.5 else { return }
             self.contentHeight = height
@@ -651,6 +654,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] event in
             guard let self, self.panel.isVisible else { return event }
             if event.type == .keyDown && event.keyCode == 53 { self.hidePanel(); return nil }
+            // No Edit menu in a menu bar app, so ⌘X/C/V/A/Z go to the text field here.
+            if event.type == .keyDown, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+               let key = event.charactersIgnoringModifiers?.lowercased(),
+               let action = ["x": #selector(NSText.cut(_:)), "c": #selector(NSText.copy(_:)), "v": #selector(NSText.paste(_:)),
+                             "a": #selector(NSText.selectAll(_:)), "z": Selector(("undo:"))][key],
+               NSApp.sendAction(action, to: nil, from: self) { return nil }
             if event.type != .keyDown { self.dismissIfOutside() }
             return event
         }
@@ -658,6 +667,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         playerWatch = player.$playing.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] _ in
             DispatchQueue.main.async { self?.updateCompact() }
         }
+        todoist.start()
         setUpOpenAtLogin()
         setUpAlerts()
         applyDisplayMode()
@@ -694,6 +704,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         alerts.target = self
         alerts.state = alertsEnabled ? .on : .off
         menu.addItem(alerts)
+        if todoist.connected {
+            let disconnect = NSMenuItem(title: "Disconnect Todoist", action: #selector(disconnectTodoist), keyEquivalent: "")
+            disconnect.target = self
+            menu.addItem(disconnect)
+        }
         if PrivateTouchBar.isAvailable {
             menu.addItem(.separator())
             let header = NSMenuItem(title: "Show usage in", action: nil, keyEquivalent: "")
@@ -711,6 +726,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
+    @objc private func disconnectTodoist() { todoist.disconnect() }
     // Where usage shows: the menu bar (default) or the whole Touch Bar.
     private static let displayKey = "showIn"
     private var display: String { UserDefaults.standard.string(forKey: Self.displayKey) ?? "menuBar" }
@@ -799,6 +815,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 withAnimation(.spring(response: 0.45, dampingFraction: 0.74)) { self?.model.expanded = true }
             }
         }
+        todoist.refresh(ifOlderThan: 60)
         // Opening the panel only re-checks when the last check is over a minute old.
         if lastAttempt.map({ Date().timeIntervalSince($0) > 60 }) ?? true { refresh() }
     }
