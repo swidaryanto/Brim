@@ -1,0 +1,19 @@
+Sources/Brim/TouchBar.swift
+  s_ff8ef53b0914dd::t_ea30ad821b44ec 254,266-270,278-280
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "255a6acf4b49aef5b653dc25926ef5e0d9a07cca",
+  "prompts": {},
+  "sessions": {
+    "s_ff8ef53b0914dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "55fbac14-ad2a-4dfa-b066-036e86f974a0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
