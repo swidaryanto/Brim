@@ -151,6 +151,10 @@ struct CompactNowPlayingView: View {
     var open: () -> Void = {}
     static let side: CGFloat = 30
     static let expandedWidth: CGFloat = 380, expandedHeight: CGFloat = 92
+    // Height of the hovered player's shape (from where the shape starts).
+    static func expandedShape(_ model: QuotaModel) -> CGFloat {
+        model.islandStyle ? 84 : model.pillHeight + 76
+    }
     // A real notch hides the middle, so only art and bars show beside it.
     // Without one, the tab matches the brightness/volume tab: 235pt wide
     // with the song title next to the art.
@@ -160,18 +164,18 @@ struct CompactNowPlayingView: View {
     }
     var body: some View {
         let shown = model.compactShown, expanded = shown && model.compactExpanded
-        let height = max(model.topInset, 24)
+        let height = model.pillHeight
         ZStack(alignment: .top) {
-            NotchPanelShape(ear: expanded ? 10 : 6, radius: expanded ? 22 : 10).fill(Color.black)
-                .frame(width: expanded ? Self.expandedWidth : (shown ? Self.width(model) : model.notchWidth + 12),
-                       height: expanded ? height + Self.expandedHeight : height)
+            BrimShape(model: model, width: expanded ? Self.expandedWidth : (shown ? Self.width(model) : model.restWidth),
+                      height: expanded ? Self.expandedShape(model) : height, card: expanded)
             compact(height: height)
                 .frame(width: Self.width(model), height: height)
+                .padding(.top, model.shapeTop)
                 .opacity(shown && !expanded ? 1 : 0)
                 .animation(shown && !expanded ? .easeOut(duration: 0.2).delay(0.1) : .easeIn(duration: 0.1), value: shown && !expanded)
             expandedPlayer
                 .frame(width: Self.expandedWidth)
-                .padding(.top, height - 2)
+                .padding(.top, model.islandStyle ? model.shapeTop + 12 : height + 4)
                 .opacity(expanded ? 1 : 0)
                 .scaleEffect(expanded ? 1 : 0.92, anchor: .top)
                 .animation(expanded ? .easeOut(duration: 0.16).delay(0.05) : .easeIn(duration: 0.08), value: expanded)
@@ -180,7 +184,27 @@ struct CompactNowPlayingView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark)
     }
-    private func compact(height: CGFloat) -> some View {
+    @ViewBuilder private func compact(height: CGFloat) -> some View {
+        if let back = model.claudeBack { claudeCountdown(back) } else { musicCompact(height: height) }
+    }
+    // Claude's limit is used up: mascot and the time left until it resets.
+    private func claudeCountdown(_ back: Date) -> some View {
+        TimelineView(.periodic(from: .now, by: 15)) { context in
+            let minutes = max(Int(ceil(back.timeIntervalSince(context.date) / 60)), 0)
+            let text = minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
+            HStack(spacing: 8) {
+                ClaudeMascot(unit: 1)
+                if !Self.hasNotch(model) {
+                    Text("Claude back in").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Text(text).font(.system(size: 11, weight: .semibold)).monospacedDigit().foregroundStyle(.white)
+            }
+            .padding(.horizontal, 16)
+            .contentShape(Rectangle()).onTapGesture(perform: open)
+        }
+    }
+    private func musicCompact(height: CGFloat) -> some View {
         HStack(spacing: 8) {
             ArtworkView(image: player.artwork, size: min(height - 8, 18), corner: 4)
             if !Self.hasNotch(model) {
@@ -198,7 +222,7 @@ struct CompactNowPlayingView: View {
         VStack(spacing: 6) {
             HStack(spacing: 12) {
                 HStack(spacing: 12) {
-                    ArtworkView(image: player.artwork, size: 42, corner: 9)
+                    ArtworkView(image: player.artwork, size: 40, corner: 9)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(player.title ?? "").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
                         Text(player.artist ?? "").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
@@ -221,7 +245,7 @@ struct CompactNowPlayingView: View {
                     }.font(.system(size: 10)).monospacedDigit().foregroundStyle(.white.opacity(0.6))
                 }
             }
-        }.padding(.horizontal, 22).padding(.vertical, 6)
+        }.padding(.leading, 14).padding(.trailing, 7)
     }
     private func control(_ symbol: String, size: CGFloat, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -259,18 +283,18 @@ final class NowPlayingCompact {
     }
     // Screen rects of the black shape when compact and when expanded.
     private var compactRect: NSRect {
-        let frame = panel.frame, width = CompactNowPlayingView.width(model), height = max(model.topInset, 24)
+        let frame = panel.frame, width = CompactNowPlayingView.width(model), height = model.pillHeight + model.shapeTop
         return NSRect(x: frame.midX - width / 2, y: frame.maxY - height, width: width, height: height)
     }
     private var expandedRect: NSRect {
         let frame = panel.frame, width = CompactNowPlayingView.expandedWidth
-        let height = max(model.topInset, 24) + CompactNowPlayingView.expandedHeight
+        let height = model.shapeTop + CompactNowPlayingView.expandedShape(model)
         return NSRect(x: frame.midX - width / 2, y: frame.maxY - height, width: width, height: height)
     }
     // Grow almost at once on hover; shrink soon after the pointer leaves
     // the bigger shape (a tiny wait, so a quick wobble doesn't close it).
     private func pointerMoved() {
-        guard panel.isVisible, model.compactShown else { return }
+        guard panel.isVisible, model.compactShown, model.claudeBack == nil else { return }
         let point = NSEvent.mouseLocation
         let inside = (model.compactExpanded ? expandedRect.insetBy(dx: -6, dy: -6) : compactRect).contains(point)
         if inside == model.compactExpanded { hoverWork?.cancel(); hoverWork = nil; return }
@@ -293,7 +317,7 @@ final class NowPlayingCompact {
         hideWork?.cancel()
         if shown, let screen {
             let width = max(CompactNowPlayingView.width(model), CompactNowPlayingView.expandedWidth) + 24
-            let height = max(model.topInset, 24) + CompactNowPlayingView.expandedHeight + 16
+            let height = model.shapeTop + max(model.topInset, 24) + CompactNowPlayingView.expandedHeight + 24
             panel.setFrame(NSRect(x: screen.frame.midX - width / 2, y: screen.frame.maxY - height, width: width, height: height), display: false)
             var instant = Transaction(); instant.disablesAnimations = true
             withTransaction(instant) { model.compactShown = false; model.compactExpanded = false }

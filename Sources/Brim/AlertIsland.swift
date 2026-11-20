@@ -1,11 +1,22 @@
 import AppKit
 import SwiftUI
 
-// Dynamic Island style alert: when a task or reminder is due, the black
-// notch grows into a wide card on its own (no panel needed), shows the
-// task with Done and dismiss, then shrinks back into the notch.
+// Dynamic Island style alert: the black notch grows into a wide card on
+// its own (no panel needed), shows the moment, then shrinks back. Used for
+// due tasks and reminders (with Done) and for short system moments like
+// charging, low battery or Claude being back.
+struct IslandMoment: Equatable {
+    var symbol: String
+    var tint: Color
+    var title: String
+    var subtitle: String
+    var task: TodoTask? = nil      // shows Done when set
+    var seconds: TimeInterval = 4
+    var sound: String? = nil
+}
+
 final class AlertIslandModel: ObservableObject {
-    @Published var task: TodoTask?
+    @Published var moment: IslandMoment?
     @Published var open = false
 }
 
@@ -18,27 +29,28 @@ struct AlertIslandView: View {
     static let width: CGFloat = 380, height: CGFloat = 64
     var body: some View {
         let open = island.open
-        let top = max(model.topInset, 24)
         ZStack(alignment: .top) {
-            NotchPanelShape(ear: open ? 10 : 6, radius: open ? 22 : 10).fill(Color.black)
-                .frame(width: open ? Self.width : model.notchWidth + 12, height: open ? top + Self.height : top)
-            if let task = island.task {
+            BrimShape(model: model, width: open ? Self.width : model.restWidth,
+                      height: open ? model.headroom + Self.height : model.pillHeight, card: open)
+            if let moment = island.moment {
                 HStack(spacing: 12) {
                     ZStack {
-                        Circle().fill(Color.yellow.opacity(0.18))
-                        Image(systemName: "bell.fill").font(.system(size: 15)).foregroundStyle(Color.yellow)
+                        Circle().fill(moment.tint.opacity(0.18))
+                        Image(systemName: moment.symbol).font(.system(size: 15)).foregroundStyle(moment.tint)
                             .symbolEffect(.bounce, options: .repeat(2), value: open)
                     }.frame(width: 36, height: 36)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(task.content).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                        Text(subtitle(task)).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                        Text(moment.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                        Text(moment.subtitle).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
                     }
                     .contentShape(Rectangle()).onTapGesture(perform: show)
                     Spacer(minLength: 8)
+                    if moment.task != nil {
                     Button(action: done) {
                         Text("Done").font(.system(size: 11, weight: .semibold)).padding(.horizontal, 12).frame(height: 26)
                             .foregroundStyle(.black).background(Color.white.opacity(0.92), in: Capsule())
                     }.buttonStyle(.plain)
+                    }
                     Button(action: dismiss) {
                         Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).frame(width: 26, height: 26)
                             .foregroundStyle(.white.opacity(0.8)).background(Color.white.opacity(0.1), in: Circle())
@@ -46,7 +58,7 @@ struct AlertIslandView: View {
                 }
                 .padding(.horizontal, 22)
                 .frame(width: Self.width, height: Self.height)
-                .padding(.top, top - 4)
+                .padding(.top, model.shapeTop + model.headroom)
                 .opacity(open ? 1 : 0)
                 .scaleEffect(open ? 1 : 0.9, anchor: .top)
                 .animation(open ? .easeOut(duration: 0.2).delay(0.1) : .easeIn(duration: 0.1), value: open)
@@ -55,10 +67,13 @@ struct AlertIslandView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark)
     }
-    private func subtitle(_ task: TodoTask) -> String {
+}
+
+extension IslandMoment {
+    static func due(_ task: TodoTask) -> IslandMoment {
         let source = task.source == .reminders ? "Reminder" : "Todoist"
-        guard let due = task.due, task.hasTime else { return source }
-        return "\(source) · \(due.formatted(date: .omitted, time: .shortened))"
+        let subtitle = task.due.flatMap { task.hasTime ? "\(source) · \($0.formatted(date: .omitted, time: .shortened))" : nil } ?? source
+        return IslandMoment(symbol: "bell.fill", tint: .yellow, title: task.content, subtitle: subtitle, task: task, seconds: 12, sound: "Glass")
     }
 }
 
@@ -67,8 +82,8 @@ final class AlertIsland {
     private let panel: IslandPanel
     private var hideWork: DispatchWorkItem?
     var onDone: (TodoTask) -> Void = { _ in }
-    var onShow: () -> Void = {}
-    var isShowing: Bool { island.task != nil }
+    var isShowing: Bool { island.moment != nil }
+    var onTap: (IslandMoment) -> Void = { _ in }
 
     init(model: QuotaModel) {
         panel = IslandPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -78,30 +93,32 @@ final class AlertIsland {
         panel.hasShadow = false
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
         let host = IslandHostingView(rootView: AlertIslandView(island: island, model: model, done: { [weak self] in
-            guard let self, let task = self.island.task else { return }
+            guard let self, let task = self.island.moment?.task else { return }
             self.onDone(task)
             self.close()
         }, dismiss: { [weak self] in self?.close() }, show: { [weak self] in
-            self?.close()
-            self?.onShow()
+            guard let self, let moment = self.island.moment else { return }
+            self.close()
+            self.onTap(moment)
         }))
         host.sizingOptions = []
         panel.contentView = host
     }
 
-    // Grows out of the notch, stays 12 seconds (longer while the pointer
+    // Grows out of the notch, stays a few seconds (longer while the pointer
     // is on it), then shrinks back.
-    func show(_ task: TodoTask, on screen: NSScreen, topInset: CGFloat) {
+    func show(_ moment: IslandMoment, on screen: NSScreen, topInset: CGFloat) {
+        if let sound = moment.sound { NSSound(named: sound)?.play() }
         hideWork?.cancel()
-        let width = AlertIslandView.width + 24, height = max(topInset, 24) + AlertIslandView.height + 16
+        let width = AlertIslandView.width + 24, height = max(topInset, 24) + AlertIslandView.height + 24
         panel.setFrame(NSRect(x: screen.frame.midX - width / 2, y: screen.frame.maxY - height, width: width, height: height), display: false)
         var instant = Transaction(); instant.disablesAnimations = true
-        withTransaction(instant) { island.task = task; island.open = false }
+        withTransaction(instant) { island.moment = moment; island.open = false }
         panel.orderFrontRegardless()
         DispatchQueue.main.async { [weak self] in
             withAnimation(.spring(response: 0.45, dampingFraction: 0.72)) { self?.island.open = true }
         }
-        scheduleClose(after: 12)
+        scheduleClose(after: moment.seconds)
     }
     private func scheduleClose(after seconds: TimeInterval) {
         hideWork?.cancel()
@@ -114,11 +131,11 @@ final class AlertIsland {
     }
     func close() {
         hideWork?.cancel()
-        guard island.task != nil else { return }
+        guard island.moment != nil else { return }
         withAnimation(.spring(response: 0.3, dampingFraction: 1)) { island.open = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             guard let self, !self.island.open else { return }
-            self.island.task = nil
+            self.island.moment = nil
             self.panel.orderOut(nil)
             self.onClosed()
         }

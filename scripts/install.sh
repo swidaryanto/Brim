@@ -42,6 +42,12 @@ ditto "$binary_dir/Brim_Brim.bundle" "$app_dir/Contents/Resources/Brim_Brim.bund
 clang -dynamiclib -fobjc-arc -O2 -framework Foundation -isysroot "${SDKROOT:-$(xcrun --show-sdk-path)}" \
   "$project_dir/support/nowplaying/NowPlayingHelper.m" -o "$app_dir/Contents/Resources/libBrimNowPlaying.dylib"
 cp "$project_dir/support/nowplaying/nowplaying.pl" "$app_dir/Contents/Resources/nowplaying.pl"
+# Whisper speech recognition for voice typing (optional; Brim falls back to
+# Apple speech without it). See scripts/build-whisper.sh.
+zsh "$project_dir/scripts/build-whisper.sh" || print -u2 'whisper: build skipped; voice typing will use Apple speech.'
+if [[ -x "$HOME/Library/Caches/Brim/whisper-cli" ]]; then
+  cp "$HOME/Library/Caches/Brim/whisper-cli" "$app_dir/Contents/Resources/whisper-cli"
+fi
 source "$project_dir/scripts/signing.sh"
 codesign --force "${brim_sign_args[@]}" "$app_dir" \
   || { print -u2 'Local signing failed; signing ad hoc.'; codesign --force --sign - "$app_dir"; }

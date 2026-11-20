@@ -369,8 +369,15 @@ final class LevelHUD {
         ])
         panel.contentView = shape
     }
+    private static var island: Bool { UserDefaults.standard.string(forKey: QuotaModel.styleKey) == "island" }
     // Panel frame with its top on the screen's top edge, `open` or tucked into the notch.
+    // In island style it is a floating pill a little below the top edge that
+    // grows from a short pill.
     private func frame(on screen: NSScreen, open: Bool) -> NSRect {
+        if Self.island {
+            let width = open ? Self.width + Self.ear * 2 : 120, height = QuotaModel.islandGap + Self.drop
+            return NSRect(x: screen.frame.midX - width / 2, y: screen.frame.maxY - height, width: width, height: height)
+        }
         var notchWidth: CGFloat = 0
         if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
             notchWidth = screen.frame.width - left.width - right.width
@@ -391,12 +398,15 @@ final class LevelHUD {
         if !panel.isVisible || panel.frame.height < open.height {
             notchHeight = screen.safeAreaInsets.top
             if !panel.isVisible { panel.setFrame(frame(on: screen, open: false), display: false) }
-            panel.alphaValue = 1
+            if !panel.isVisible && Self.island { panel.alphaValue = 0 } else { panel.alphaValue = 1 }
+            shape.island = Self.island
+            shape.needsDisplay = true
             panel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.22
                 context.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 panel.animator().setFrame(frame(on: screen, open: true), display: true)
+                panel.animator().alphaValue = 1
             }
         }
         let work = DispatchWorkItem { [weak self] in
@@ -406,7 +416,7 @@ final class LevelHUD {
                 context.timingFunction = CAMediaTimingFunction(name: .easeIn)
                 self.panel.animator().setFrame(self.frame(on: screen, open: false), display: true)
                 // Without a notch there is nothing to hide behind, so fade too.
-                if self.notchHeight == 0 { self.panel.animator().alphaValue = 0 }
+                if self.notchHeight == 0 || Self.island { self.panel.animator().alphaValue = 0 }
             }) {
                 // Skip if a newer change reopened the tab meanwhile.
                 if self.generation == shown { self.panel.orderOut(nil) }
@@ -423,7 +433,19 @@ private final class NotchPanel: NSPanel {
 // Black tab: flat top with small outward curves (ears) where it meets the
 // screen edge, like the notch itself, and rounded bottom corners.
 private final class NotchShape: NSView {
+    var island = false
     override func draw(_ dirtyRect: NSRect) {
+        if island {
+            // Floating pill along the bottom; the space above is the gap.
+            let pill = NSRect(x: 0, y: 0, width: bounds.width, height: min(bounds.height, 30)).insetBy(dx: 0.5, dy: 0.5)
+            let path = NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2)
+            NSColor.black.setFill()
+            path.fill()
+            NSColor.white.withAlphaComponent(0.1).setStroke()
+            path.lineWidth = 1
+            path.stroke()
+            return
+        }
         // True circular arcs, so the corners stay round instead of pinched.
         let ear = min(6, bounds.height / 2), radius = min(14, bounds.height / 2)
         let left = bounds.minX + ear, right = bounds.maxX - ear, top = bounds.maxY, bottom = bounds.minY

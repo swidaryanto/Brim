@@ -298,8 +298,26 @@ final class QuotaModel: ObservableObject {
     @Published var compactShown = false
     // The compact tab grown into a small player while hovered.
     @Published var compactExpanded = false
+    // When Claude's limit is used up: the time it comes back. The compact
+    // tab counts down to it.
+    @Published var claudeBack: Date?
     // A task or reminder that is due right now, shown in the compact tab.
     @Published var compactAlert: String?
+    // Look of every black shape: "notch" (hangs from the top edge, like the
+    // notch) or "island" (a floating pill, like the iPhone's Dynamic Island).
+    static let styleKey = "shapeStyle"
+    @Published var islandStyle = UserDefaults.standard.string(forKey: QuotaModel.styleKey) == "island"
+    static let islandGap: CGFloat = 6, islandPill: CGFloat = 32
+    var hasNotch: Bool { notchWidth >= 100 }
+    // Where the black shape starts below the screen's top edge.
+    var shapeTop: CGFloat { islandStyle ? Self.islandGap : 0 }
+    // Height of the small resting shape (closed panel, compact tabs).
+    var pillHeight: CGFloat { islandStyle ? Self.islandPill : max(topInset, 24) }
+    // Width the shapes grow from and shrink back to.
+    var restWidth: CGFloat { islandStyle && !hasNotch ? 120 : notchWidth + 12 }
+    // Black space inside a grown shape kept clear above its content: the
+    // notch itself when there is one, else just a little.
+    var headroom: CGFloat { islandStyle ? 0 : (hasNotch ? topInset : 6) }
     // Grok Bot numbers over 30 minutes old are shown faded.
     var grokStale: Bool { grokUpdated.map { Date().timeIntervalSince($0) > 1800 } ?? true }
 }
@@ -371,6 +389,29 @@ struct GrokMark: View {
     }
 }
 
+// The black shape in the current style. `card` is the grown shape (panel,
+// alerts, voice); otherwise the small resting tab or pill.
+struct BrimShape: View {
+    @ObservedObject var model: QuotaModel
+    var width: CGFloat
+    var height: CGFloat
+    var card: Bool
+    var body: some View {
+        Group {
+            if model.islandStyle {
+                RoundedRectangle(cornerRadius: card ? min(22, height / 2) : height / 2, style: .continuous)
+                    .fill(Color.black)
+                    .overlay(RoundedRectangle(cornerRadius: card ? min(22, height / 2) : height / 2, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.1), lineWidth: 1))
+            } else {
+                NotchPanelShape(ear: card ? 10 : 6, radius: card ? 24 : 10).fill(Color.black)
+            }
+        }
+        .frame(width: width, height: height)
+        .padding(.top, model.shapeTop)
+    }
+}
+
 // Black tab that drops out of the notch: flat top with small outward curves
 // (ears) where it meets the screen edge, and rounded bottom corners.
 struct NotchPanelShape: Shape {
@@ -414,11 +455,9 @@ struct QuotaPanel: View {
     // during this (its clear parts let clicks through); only the shape moves.
     var body: some View {
         let open = model.expanded
-        let shape = NotchPanelShape(ear: open ? 10 : 6, radius: open ? 24 : 10)
         return ZStack(alignment: .top) {
-            shape.fill(Color.black)
-                .frame(width: open ? model.panelWidth : model.notchWidth + 12,
-                       height: open ? max(model.contentHeight, model.topInset) : model.topInset)
+            BrimShape(model: model, width: open ? model.panelWidth : model.restWidth,
+                      height: open ? max(model.contentHeight - model.shapeTop, model.pillHeight) : model.pillHeight, card: open)
             content
                 .frame(width: model.panelWidth)
                 .opacity(open ? 1 : 0)
@@ -435,7 +474,7 @@ struct QuotaPanel: View {
             // panel can cover the menu bar pill that opened it.
             // Space for the notch only when there is one; without it the tabs
             // sit near the top edge.
-            Color.black.opacity(0.001).frame(height: model.notchWidth >= 100 ? max(model.topInset - 6, 0) : 12)
+            Color.black.opacity(0.001).frame(height: model.islandStyle ? model.shapeTop + 15 : (model.hasNotch ? max(model.topInset - 6, 0) : 12))
                 .contentShape(Rectangle()).onTapGesture(perform: close)
             // Tucked close under the notch, with a smaller gap to the content below.
             if let alert = model.compactAlert {
@@ -451,9 +490,34 @@ struct QuotaPanel: View {
                 }.buttonStyle(.plain).padding(.top, -10).padding(.bottom, 4)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
-            PanelTabs(selection: $model.tab, musicPlaying: player.playing,
-                      tasksOverdue: todoist.overdueCount + reminders.tasks.filter { $0.overdue() }.count > 0)
-                .padding(.top, -12).padding(.bottom, -6)
+            // Tabs on the left, the few controls on the right of the same row.
+            HStack(spacing: 6) {
+                PanelTabs(selection: $model.tab, musicPlaying: player.playing,
+                          tasksOverdue: todoist.overdueCount + reminders.tasks.filter { $0.overdue() }.count > 0)
+                if model.tab == .usage {
+                    Button(action: { refresh() }) {
+                        Image(systemName: "arrow.triangle.2.circlepath").frame(width: 24, height: 20)
+                            .rotationEffect(.degrees(model.loading ? 360 : 0))
+                            .animation(model.loading ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: model.loading)
+                    }
+                    .disabled(model.loading).keyboardShortcut("r")
+                    .help(model.loading ? "Syncing…" : model.updated.map { "Synced \($0.formatted(date: .omitted, time: .shortened)). Click to refresh." } ?? "Refresh usage")
+                    // Weekly, activity and Grok Bot breakdown stay hidden until asked for.
+                    Button(action: {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { model.showDetails.toggle() }
+                    }) {
+                        HStack(spacing: 3) {
+                            Text("Details")
+                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                                .rotationEffect(.degrees(model.showDetails ? 180 : 0))
+                        }.padding(.horizontal, 9).frame(height: 20)
+                            .background(.primary.opacity(model.showDetails ? 0.14 : 0.08), in: Capsule())
+                    }.help(model.showDetails ? "Hide details" : "Show details")
+                }
+                Button(action: showSettings) { Image(systemName: "gearshape").frame(width: 16, height: 20).contentShape(Rectangle().inset(by: -4)) }.help("Settings")
+            }
+            .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
+            .padding(.top, -12).padding(.bottom, -6)
             if model.tab == .music { MusicPlayerView(player: player) } else if model.tab == .tasks { TasksView(todoist: todoist, reminders: reminders) } else { Group {
             Grid(alignment: .topLeading, horizontalSpacing: 28, verticalSpacing: 14) {
                 GridRow {
@@ -469,9 +533,6 @@ struct QuotaPanel: View {
                             Text("Grok Bot").font(.system(size: 13, weight: .semibold)).lineLimit(1).fixedSize()
                             if let plan = model.grok?.plan { badge(plan) }
                             Spacer(minLength: 0)
-                            Button(action: { NSWorkspace.shared.open(URL(string: "https://cursor.com/v2/billing?host=desktop")!) }) {
-                                Image(systemName: "arrow.up.right").font(.system(size: 10)).frame(width: 20, height: 20)
-                            }.buttonStyle(.plain).foregroundStyle(.secondary).help("Open Grok Bot billing")
                         }
                     }
                 }
@@ -507,35 +568,10 @@ struct QuotaPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if model.showDetails { infoLine.transition(.opacity) }
-            HStack(spacing: 7) {
-                Button(action: { refresh() }) { Image(systemName: "arrow.triangle.2.circlepath").frame(width: 24, height: 24) }
-                    .disabled(model.loading).keyboardShortcut("r").help("Refresh usage")
-                Text(model.loading ? "Syncing…" : model.updated.map { "Synced \($0.formatted(date: .omitted, time: .shortened))" } ?? "Not synced")
-                    .font(.system(size: 10))
-                Spacer()
-                // Weekly, activity and Grok Bot breakdown stay hidden until asked for.
-                Button(action: {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { model.showDetails.toggle() }
-                }) {
-                    HStack(spacing: 3) {
-                        Text("Details")
-                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
-                            .rotationEffect(.degrees(model.showDetails ? 180 : 0))
-                    }.padding(.horizontal, 9).frame(height: 22)
-                        .background(.primary.opacity(model.showDetails ? 0.14 : 0.08), in: Capsule())
-                }.help(model.showDetails ? "Hide details" : "Show details")
-                if model.openAtLogin != nil {
-                    Button(action: showSettings) { Image(systemName: "gearshape").frame(width: 24, height: 24) }.help("Settings")
-                }
-                Button(action: { NSWorkspace.shared.open(URL(string: "https://claude.ai/settings/usage")!) }) {
-                    Image(systemName: "arrow.up.right").frame(width: 24, height: 24)
-                }.help("Open usage & billing")
-                Button(action: quit) { Image(systemName: "power").frame(width: 24, height: 24) }
-                    .keyboardShortcut("q").help("Quit")
-            }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary).padding(.top, -6)
             } }
         }
-        .padding(.horizontal, 30).padding(.bottom, 12)
+        // Even space on all four sides (the top comes from the strip above).
+        .padding(.horizontal, 16).padding(.bottom, 14)
         .fixedSize(horizontal: false, vertical: true)
         .reportsPanelHeight()
         .onPreferenceChange(PanelHeightKey.self) { heightChanged(ceil($0)) }
@@ -589,20 +625,9 @@ struct QuotaPanel: View {
                 Text("\(window.remaining)").font(.system(size: 24, weight: .semibold)).tracking(-0.5)
                 Text("%").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
             }.monospacedDigit()
-            meter(window, height: 4).frame(width: 110)
             Text(resetPhrase(window)).font(.system(size: 10)).foregroundStyle(.secondary)
                 .lineLimit(1)
         }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-    private func meter(_ window: QuotaWindow, height: CGFloat) -> some View {
-        GeometryReader { geometry in
-            HStack(spacing: 3) {
-                ForEach(0..<20) { index in
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(index < Int(ceil(Double(window.remaining) / 5)) ? (window.remaining <= 10 ? Color.orange : .primary) : .primary.opacity(0.12))
-                }
-            }.frame(width: geometry.size.width)
-        }.frame(height: height).accessibilityLabel("\(window.remaining) percent remaining")
     }
 }
 
@@ -629,6 +654,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private let player = NowPlaying()
     private let todoist = Todoist()
     private let reminders = Reminders()
+    private let power = PowerWatch()
+    private var musicPausedForVoice = false
+    private lazy var voiceTyping: VoiceTyping = {
+        let typing = VoiceTyping(model: model)
+        // The voice island takes the notch; small tabs step aside meanwhile.
+        typing.willShow = { [weak self] in self?.compact.set(shown: false, on: nil); self?.island.close() }
+        typing.didHide = { [weak self] in self?.updateCompact() }
+        typing.recording = { [weak self] on in
+            guard let self else { return }
+            if on, self.player.playing {
+                self.musicPausedForVoice = true
+                self.player.togglePlayPause()
+            } else if !on, self.musicPausedForVoice {
+                self.musicPausedForVoice = false
+                // A beat later, so the text lands before the music is back.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if !self.player.playing { self.player.togglePlayPause() } }
+            }
+        }
+        return typing
+    }()
+    private var claudeBackTimer: Timer?
     private var alertCheck = Date()
     private var alerted = Set<String>()
     private lazy var island: AlertIsland = {
@@ -636,8 +682,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         island.onDone = { [weak self] task in
             if task.source == .reminders { self?.reminders.complete(task) } else { self?.todoist.complete(task) }
         }
-        island.onShow = { [weak self] in
-            self?.model.tab = .tasks
+        island.onTap = { [weak self] moment in
+            self?.model.tab = moment.task != nil ? .tasks : .usage
             self?.showPanel()
         }
         island.onClosed = { [weak self] in self?.updateCompact() }
@@ -646,7 +692,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var playerWatch: AnyCancellable?
     private lazy var compact = NowPlayingCompact(model: model, player: player) { [weak self] in
         guard let self else { return }
-        self.model.tab = .music
+        self.model.tab = self.model.claudeBack != nil ? .usage : .music
         self.showPanel()
     }
     private var contentHeight: CGFloat = 260
@@ -704,6 +750,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
         todoist.start()
         reminders.start()
+        power.onPlugged = { [weak self] state in
+            let full = state.minutesToFull.map { " · full in " + ($0 >= 60 ? "\($0 / 60)h \($0 % 60)m" : "\($0)m") } ?? ""
+            self?.showMoment(IslandMoment(symbol: "bolt.fill", tint: .green, title: "Charging", subtitle: "\(state.percent)%" + full, sound: "Pop"))
+        }
+        power.onLow = { [weak self] percent in
+            self?.showMoment(IslandMoment(symbol: percent <= 10 ? "battery.0percent" : "battery.25percent", tint: percent <= 10 ? .red : .orange,
+                                          title: "Low battery", subtitle: "\(percent)% left · plug in soon", seconds: 6, sound: "Funk"))
+        }
+        power.start()
+        voiceTyping.start()
+        // For trying the island: open Brim with --test-charging or --test-claude-back.
+        if CommandLine.arguments.contains("--test-charging") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                self?.hidePanel()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.power.onPlugged(PowerWatch.read() ?? .init(percent: 78, onAC: true, charging: true, minutesToFull: 65)) }
+            }
+        }
+        if CommandLine.arguments.contains("--test-claude-back") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                self?.hidePanel()
+                self?.model.claudeBack = Date().addingTimeInterval(12 * 60)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.updateCompact() }
+            }
+        }
+        if let index = CommandLine.arguments.firstIndex(of: "--analyze-voice") {
+            let path = CommandLine.arguments.dropFirst(index + 1).first
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { VoiceDebug.analyze(path) }
+        }
+        if CommandLine.arguments.contains("--test-voice") || VoiceTyping.dryRun {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.hidePanel(); self?.voiceTyping.toggle() }
+        }
         // For trying the alert: open Brim with --test-alert.
         if CommandLine.arguments.contains("--test-alert") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
@@ -750,6 +827,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         alerts.target = self
         alerts.state = alertsEnabled ? .on : .off
         menu.addItem(alerts)
+        menu.addItem(.separator())
+        let styleHeader = NSMenuItem(title: "Style", action: nil, keyEquivalent: "")
+        styleHeader.isEnabled = false
+        menu.addItem(styleHeader)
+        for (title, island) in [("Notch", false), ("Island", true)] {
+            let item = NSMenuItem(title: title, action: #selector(setShapeStyle(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = island ? 1 : 0
+            item.state = model.islandStyle == island ? .on : .off
+            item.indentationLevel = 1
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        if VoiceTyping.supported {
+            let voice = NSMenuItem(title: "Voice typing (press 🌐 twice)", action: #selector(toggleVoiceTyping), keyEquivalent: "")
+            voice.target = self
+            voice.state = voiceTyping.enabled ? .on : .off
+            menu.addItem(voice)
+            if voiceTyping.enabled {
+                let ai = NSMenuItem(title: "Clean up & translate with AI (slower)", action: #selector(toggleVoiceAI), keyEquivalent: "")
+                ai.target = self
+                ai.state = voiceTyping.voice.useAI ? .on : .off
+                ai.indentationLevel = 1
+                menu.addItem(ai)
+                for (title, engine) in [("Speech: Whisper (most accurate, offline)", "whisper"),
+                                        ("Speech: Apple on this Mac", "device"),
+                                        ("Speech: Apple server (online)", "server")] {
+                    let item = NSMenuItem(title: title, action: #selector(setVoiceEngine(_:)), keyEquivalent: "")
+                    item.target = self
+                    item.representedObject = engine
+                    item.state = voiceTyping.voice.engine == engine ? .on : .off
+                    item.indentationLevel = 1
+                    if engine == "whisper" && !Whisper.available { item.isEnabled = false; item.title += " (not installed)" }
+                    menu.addItem(item)
+                }
+            }
+        }
         if todoist.connected {
             let disconnect = NSMenuItem(title: "Disconnect Todoist", action: #selector(disconnectTodoist), keyEquivalent: "")
             disconnect.target = self
@@ -770,9 +884,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 menu.addItem(item)
             }
         }
+        menu.addItem(.separator())
+        for (title, url) in [("Open Claude usage", "https://claude.ai/settings/usage"), ("Open Grok Bot billing", "https://cursor.com/v2/billing?host=desktop")] {
+            let item = NSMenuItem(title: title, action: #selector(openLink(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = url
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let quit = NSMenuItem(title: "Quit Brim", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quit.target = NSApp
+        menu.addItem(quit)
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
     @objc private func disconnectTodoist() { todoist.disconnect() }
+    @objc private func openLink(_ sender: NSMenuItem) {
+        if let url = (sender.representedObject as? String).flatMap(URL.init(string:)) { NSWorkspace.shared.open(url) }
+    }
+    @objc private func toggleVoiceTyping() { voiceTyping.setEnabled(!voiceTyping.enabled) }
+    @objc private func toggleVoiceAI() { voiceTyping.setAI(!voiceTyping.voice.useAI) }
+    @objc private func setVoiceEngine(_ sender: NSMenuItem) {
+        if let engine = sender.representedObject as? String { voiceTyping.setEngine(engine) }
+    }
+    @objc private func setShapeStyle(_ sender: NSMenuItem) {
+        let island = sender.tag == 1
+        UserDefaults.standard.set(island ? "island" : "notch", forKey: QuotaModel.styleKey)
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { model.islandStyle = island }
+        if panel.isVisible { positionPanel() }
+    }
     // Where usage shows: the menu bar (default) or the whole Touch Bar.
     private static let displayKey = "showIn"
     private var display: String { UserDefaults.standard.string(forKey: Self.displayKey) ?? "menuBar" }
@@ -936,8 +1075,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
     // Panel open: a banner inside it. Otherwise the island grows from the notch.
     private func showAlert(_ task: TodoTask) {
-        NSSound(named: "Glass")?.play()
         if panel.isVisible && model.expanded {
+            NSSound(named: "Glass")?.play()
             withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { model.compactAlert = task.content }
             DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
                 withAnimation(.spring(response: 0.3, dampingFraction: 1)) { self?.model.compactAlert = nil }
@@ -947,12 +1086,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else { return }
         updateMetrics(for: screen)
         compact.set(shown: false, on: nil)
-        island.show(task, on: screen, topInset: model.topInset)
+        island.show(.due(task), on: screen, topInset: model.topInset)
     }
-    // Shows the small Now Playing tab while music plays, the panel is closed
-    // and no alert is showing.
+    // Short system moments (charging, low battery, Claude back) use the same
+    // island; skipped while the panel is open.
+    private func showMoment(_ moment: IslandMoment) {
+        guard !(panel.isVisible && model.expanded), !(island.isShowing && island.island.moment?.task != nil),
+              let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else { return }
+        updateMetrics(for: screen)
+        compact.set(shown: false, on: nil)
+        island.show(moment, on: screen, topInset: model.topInset)
+    }
+    // Claude's limit used up: count down to when it comes back, then say so.
+    // Uses the latest reset among the used-up windows (5 hours or weekly).
+    private func updateClaudeBack() {
+        let windows = model.snapshot?.groups.first?.windows ?? []
+        let back = windows.filter { $0.remaining <= 0 }.compactMap(\.reset).filter { $0 > Date() }.max()
+        guard back != model.claudeBack else { return }
+        model.claudeBack = back
+        claudeBackTimer?.invalidate()
+        if let back {
+            claudeBackTimer = Timer.scheduledTimer(withTimeInterval: max(back.timeIntervalSinceNow, 1), repeats: false) { [weak self] _ in
+                guard let self else { return }
+                self.model.claudeBack = nil
+                self.updateCompact()
+                self.showMoment(IslandMoment(symbol: "sparkles", tint: Color(red: 0.85, green: 0.47, blue: 0.34), title: "Claude is back",
+                                             subtitle: "Your limit has reset", seconds: 6, sound: "Hero"))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 60) { self.refresh(force: true) }
+            }
+        }
+        updateCompact()
+    }
+    // Shows the small tab while the panel is closed and no alert is showing:
+    // Claude's countdown while its limit is used up, else the song.
     private func updateCompact() {
-        let wanted = player.playing && !island.isShowing && !(panel.isVisible && model.expanded)
+        let wanted = (player.playing || model.claudeBack != nil) && !island.isShowing && !voiceTyping.active && !(panel.isVisible && model.expanded)
         guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else { return }
         if wanted { updateMetrics(for: screen) }
         compact.set(shown: wanted, on: screen)
@@ -990,6 +1158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let snapshot = QuotaSnapshot.parse(json, plan: plan)
         guard !snapshot.groups[0].windows.isEmpty else { return }
         model.snapshot = snapshot
+        updateClaudeBack()
         model.updated = date
         model.error = nil
         model.stale = false
