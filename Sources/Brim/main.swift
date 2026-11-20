@@ -298,6 +298,11 @@ final class QuotaModel: ObservableObject {
     @Published var compactShown = false
     // The compact tab grown into a small player while hovered.
     @Published var compactExpanded = false
+    // Synced lyrics found for the song (and lyrics turned on): the music
+    // pill shows the line being sung; the hover player gets a lyric row.
+    @Published var lyricsShown = false
+    static let lyricRow: CGFloat = 20
+    var lyricExtra: CGFloat { lyricsShown && claudeBack == nil ? Self.lyricRow : 0 }
     // When Claude's limit is used up: the time it comes back. The compact
     // tab counts down to it.
     @Published var claudeBack: Date?
@@ -652,6 +657,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var localMonitor: Any?
     private let model = QuotaModel()
     private let player = NowPlaying()
+    private let lyrics = Lyrics()
+    private var lyricsWatch: [AnyCancellable] = []
     private let todoist = Todoist()
     private let reminders = Reminders()
     private let power = PowerWatch()
@@ -690,7 +697,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return island
     }()
     private var playerWatch: AnyCancellable?
-    private lazy var compact = NowPlayingCompact(model: model, player: player) { [weak self] in
+    private lazy var compact = NowPlayingCompact(model: model, player: player, lyrics: lyrics) { [weak self] in
         guard let self else { return }
         self.model.tab = self.model.claudeBack != nil ? .usage : .music
         self.showPanel()
@@ -749,6 +756,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             DispatchQueue.main.async { self?.updateCompact() }
         }
         todoist.start()
+        // Lyrics follow the song: look them up once the title and length settle.
+        lyricsWatch.append(player.$title.combineLatest(player.$duration)
+            .debounce(for: .seconds(0.6), scheduler: DispatchQueue.main)
+            .sink { [weak self] title, duration in
+                guard let self else { return }
+                self.lyrics.load(title: title, artist: self.player.artist, duration: duration)
+            })
+        lyricsWatch.append(lyrics.$lines.receive(on: DispatchQueue.main).sink { [weak self] lines in
+            let shown = Lyrics.enabled && !lines.isEmpty
+            if self?.model.lyricsShown != shown {
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { self?.model.lyricsShown = shown }
+            }
+        })
         reminders.start()
         power.onPlugged = { [weak self] state in
             let full = state.minutesToFull.map { " · full in " + ($0 >= 60 ? "\($0 / 60)h \($0 % 60)m" : "\($0)m") } ?? ""
@@ -840,6 +860,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             menu.addItem(item)
         }
         menu.addItem(.separator())
+        let lyricsItem = NSMenuItem(title: "Show lyrics", action: #selector(toggleLyrics), keyEquivalent: "")
+        lyricsItem.target = self
+        lyricsItem.state = Lyrics.enabled ? .on : .off
+        menu.addItem(lyricsItem)
         if VoiceTyping.supported {
             let voice = NSMenuItem(title: "Voice typing (press 🌐 twice)", action: #selector(toggleVoiceTyping), keyEquivalent: "")
             voice.target = self
@@ -900,6 +924,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     @objc private func disconnectTodoist() { todoist.disconnect() }
     @objc private func openLink(_ sender: NSMenuItem) {
         if let url = (sender.representedObject as? String).flatMap(URL.init(string:)) { NSWorkspace.shared.open(url) }
+    }
+    @objc private func toggleLyrics() {
+        UserDefaults.standard.set(!Lyrics.enabled, forKey: Lyrics.showKey)
+        if Lyrics.enabled { lyrics.load(title: player.title, artist: player.artist, duration: player.duration) }
+        else { lyrics.clear() }
     }
     @objc private func toggleVoiceTyping() { voiceTyping.setEnabled(!voiceTyping.enabled) }
     @objc private func toggleVoiceAI() { voiceTyping.setAI(!voiceTyping.voice.useAI) }

@@ -148,12 +148,13 @@ struct MusicPlayerView: View {
 struct CompactNowPlayingView: View {
     @ObservedObject var model: QuotaModel
     @ObservedObject var player: NowPlaying
+    @ObservedObject var lyrics: Lyrics
     var open: () -> Void = {}
     static let side: CGFloat = 30
-    static let expandedWidth: CGFloat = 380, expandedHeight: CGFloat = 92
+    static let expandedWidth: CGFloat = 380, expandedHeight: CGFloat = 92, lyricHeight: CGFloat = 14
     // Height of the hovered player's shape (from where the shape starts).
     static func expandedShape(_ model: QuotaModel) -> CGFloat {
-        model.islandStyle ? 84 : model.pillHeight + 76
+        (model.islandStyle ? 84 : model.pillHeight + 76) + model.lyricExtra
     }
     // A real notch hides the middle, so only art and bars show beside it.
     // Without one, the tab matches the brightness/volume tab: 235pt wide
@@ -162,14 +163,69 @@ struct CompactNowPlayingView: View {
     static func width(_ model: QuotaModel) -> CGFloat {
         (hasNotch(model) ? model.notchWidth + side * 2 : 235) + 12
     }
+    // What the pill shows for lyrics: a line (or half of a long one), a key
+    // that changes when it does, and the pill width that fits it.
+    struct Cue: Equatable { var text: String; var key: Int; var width: CGFloat }
+    static let maxPillWidth: CGFloat = 420
+    // Space around the text: 16 left, 8 + bars + 16 right.
+    static let pillChrome: CGFloat = 16 + 8 + 18 + 16
+    // Last width drawn, for the hover area.
+    static var currentWidth: CGFloat = 247
+    static let lyricFont = NSFont.systemFont(ofSize: 11, weight: .regular)
+    static func textWidth(_ text: String) -> CGFloat {
+        ceil((text as NSString).size(withAttributes: [.font: lyricFont]).width) + 2
+    }
+
+    // E: the pill stretches to fit the line; a line still too long at the
+    // widest pill is shown as two halves, the second from halfway through.
+    private func cue(at date: Date) -> Cue? {
+        guard model.lyricsShown, !Self.hasNotch(model), model.claudeBack == nil else { return nil }
+        let elapsed = player.elapsed(at: date)
+        guard let index = lyrics.index(at: elapsed) else { return nil }
+        let line = lyrics.lines[index]
+        guard !line.text.isEmpty else { return nil }
+        let room = Self.maxPillWidth - Self.pillChrome
+        let full = Self.textWidth(line.text)
+        if full <= room {
+            return Cue(text: line.text, key: index * 2, width: max(Self.width(model), full + Self.pillChrome))
+        }
+        let halves = Self.split(line.text)
+        let next = index + 1 < lyrics.lines.count ? lyrics.lines[index + 1].time : line.time + 6
+        let second = elapsed >= line.time + (next - line.time) / 2
+        let widest = max(Self.textWidth(halves.0), Self.textWidth(halves.1))
+        return Cue(text: second ? halves.1 : halves.0, key: index * 2 + (second ? 1 : 0),
+                   width: min(Self.maxPillWidth, max(Self.width(model), widest + Self.pillChrome)))
+    }
+    // Splits at the space nearest the middle.
+    static func split(_ text: String) -> (String, String) {
+        let words = text.split(separator: " ")
+        guard words.count > 1 else { return (text, "") }
+        var best = 1, bestGap = Int.max
+        for cut in 1..<words.count {
+            let left = words[..<cut].joined(separator: " ").count, right = words[cut...].joined(separator: " ").count
+            if abs(left - right) < bestGap { bestGap = abs(left - right); best = cut }
+        }
+        return (words[..<best].joined(separator: " "), words[best...].joined(separator: " "))
+    }
+
     var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            content(cue: cue(at: context.date))
+        }
+    }
+    private func content(cue: Cue?) -> some View {
         let shown = model.compactShown, expanded = shown && model.compactExpanded
-        let height = model.pillHeight
-        ZStack(alignment: .top) {
-            BrimShape(model: model, width: expanded ? Self.expandedWidth : (shown ? Self.width(model) : model.restWidth),
+        let height = model.pillHeight, extra = model.lyricExtra
+        let pillWidth = cue?.width ?? Self.width(model)
+        Self.currentWidth = pillWidth
+        return ZStack(alignment: .top) {
+            BrimShape(model: model, width: expanded ? Self.expandedWidth : (shown ? pillWidth : model.restWidth),
                       height: expanded ? Self.expandedShape(model) : height, card: expanded)
-            compact(height: height)
-                .frame(width: Self.width(model), height: height)
+                .animation(.spring(response: 0.4, dampingFraction: 0.8), value: extra)
+                .animation(.spring(response: 0.45, dampingFraction: 0.85), value: pillWidth)
+            compact(height: height, cue: cue)
+                .frame(width: pillWidth, height: height)
+                .animation(.spring(response: 0.45, dampingFraction: 0.85), value: pillWidth)
                 .padding(.top, model.shapeTop)
                 .opacity(shown && !expanded ? 1 : 0)
                 .animation(shown && !expanded ? .easeOut(duration: 0.2).delay(0.1) : .easeIn(duration: 0.1), value: shown && !expanded)
@@ -184,8 +240,8 @@ struct CompactNowPlayingView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.colorScheme, .dark)
     }
-    @ViewBuilder private func compact(height: CGFloat) -> some View {
-        if let back = model.claudeBack { claudeCountdown(back) } else { musicCompact(height: height) }
+    @ViewBuilder private func compact(height: CGFloat, cue: Cue?) -> some View {
+        if let back = model.claudeBack { claudeCountdown(back) } else { musicCompact(height: height, cue: cue) }
     }
     // Claude's limit is used up: mascot and the time left until it resets.
     private func claudeCountdown(_ back: Date) -> some View {
@@ -204,15 +260,35 @@ struct CompactNowPlayingView: View {
             .contentShape(Rectangle()).onTapGesture(perform: open)
         }
     }
-    private func musicCompact(height: CGFloat) -> some View {
-        HStack(spacing: 8) {
-            ArtworkView(image: player.artwork, size: min(height - 8, 18), corner: 4)
-            if !Self.hasNotch(model) {
-                Text(player.title ?? "").font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
-                    .lineLimit(1).truncationMode(.tail)
-            }
-            Spacer(minLength: 4)
-            WaveBars(playing: player.playing, color: .white.opacity(0.85), bars: 4).scaleEffect(0.8)
+    // While a lyric line is sung, the pill shows just that line; art and
+    // title come back between lines (intro, instrumental) or without lyrics.
+    // Each change slides up: the old line out the top, the new one in below.
+    private func musicCompact(height: CGFloat, cue: Cue?) -> some View {
+        let line = cue?.text ?? "", key = cue?.key ?? -1
+        return HStack(spacing: 8) {
+                ZStack(alignment: .leading) {
+                    Group {
+                        if line.isEmpty {
+                            HStack(spacing: 8) {
+                                ArtworkView(image: player.artwork, size: min(height - 8, 18), corner: 4)
+                                if !Self.hasNotch(model) {
+                                    Text(player.title ?? "").font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
+                                        .lineLimit(1).truncationMode(.tail)
+                                }
+                            }
+                        } else {
+                            Text(line).font(.system(size: 11, weight: .regular)).foregroundStyle(.white)
+                                .lineLimit(1).truncationMode(.tail)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .id(key)
+                    .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
+                                            removal: .move(edge: .top).combined(with: .opacity)))
+                }
+                .animation(.easeOut(duration: 0.35), value: key)
+                .frame(height: height).clipped()
+                WaveBars(playing: player.playing, color: .white.opacity(0.85), bars: 4).scaleEffect(0.8)
         }
         // Clear of the curved ears, with room on both sides.
         .padding(.horizontal, 16)
@@ -235,6 +311,9 @@ struct CompactNowPlayingView: View {
                     control("forward.fill", size: 13, help: "Next", action: player.next)
                 }
             }
+            if model.lyricExtra > 0 {
+                LyricLineView(lyrics: lyrics, player: player, size: 12).frame(height: Self.lyricHeight)
+            }
             if player.duration > 0 {
                 TimelineView(.periodic(from: .now, by: 0.5)) { context in
                     let elapsed = player.elapsed(at: context.date)
@@ -254,6 +333,32 @@ struct CompactNowPlayingView: View {
     }
 }
 
+// One line of lyrics, in time with the song. When the next line comes, the
+// old one slides up and fades while the new one rises from below.
+struct LyricLineView: View {
+    @ObservedObject var lyrics: Lyrics
+    @ObservedObject var player: NowPlaying
+    var size: CGFloat
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            let index = lyrics.index(at: player.elapsed(at: context.date))
+            let text = index.map { lyrics.lines[$0].text } ?? ""
+            ZStack {
+                Text(text.isEmpty ? "♪" : text)
+                    .font(.system(size: size, weight: .regular))
+                    .foregroundStyle(.white.opacity(text.isEmpty ? 0.35 : 0.65))
+                    .lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .id(index ?? -1)
+                    .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
+                                            removal: .move(edge: .top).combined(with: .opacity)))
+            }
+            .animation(.easeOut(duration: 0.35), value: index ?? -1)
+            .clipped()
+        }
+    }
+}
+
 // Window for the compact tab, sitting over the menu bar at the notch. It is
 // sized for the hovered player; its clear parts let clicks through.
 final class NowPlayingCompact {
@@ -262,7 +367,7 @@ final class NowPlayingCompact {
     private var hideWork: DispatchWorkItem?
     private var hoverWork: DispatchWorkItem?
     private var monitors: [Any] = []
-    init(model: QuotaModel, player: NowPlaying, open: @escaping () -> Void) {
+    init(model: QuotaModel, player: NowPlaying, lyrics: Lyrics, open: @escaping () -> Void) {
         self.model = model
         panel = CompactPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.level = .popUpMenu
@@ -270,7 +375,7 @@ final class NowPlayingCompact {
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
-        let host = CompactHostingView(rootView: CompactNowPlayingView(model: model, player: player, open: { [weak model] in
+        let host = CompactHostingView(rootView: CompactNowPlayingView(model: model, player: player, lyrics: lyrics, open: { [weak model] in
             model?.compactExpanded = false
             open()
         }))
@@ -283,7 +388,7 @@ final class NowPlayingCompact {
     }
     // Screen rects of the black shape when compact and when expanded.
     private var compactRect: NSRect {
-        let frame = panel.frame, width = CompactNowPlayingView.width(model), height = model.pillHeight + model.shapeTop
+        let frame = panel.frame, width = CompactNowPlayingView.currentWidth, height = model.pillHeight + model.shapeTop
         return NSRect(x: frame.midX - width / 2, y: frame.maxY - height, width: width, height: height)
     }
     private var expandedRect: NSRect {
@@ -316,8 +421,8 @@ final class NowPlayingCompact {
         guard shown != model.compactShown || (shown && !panel.isVisible) else { return }
         hideWork?.cancel()
         if shown, let screen {
-            let width = max(CompactNowPlayingView.width(model), CompactNowPlayingView.expandedWidth) + 24
-            let height = model.shapeTop + max(model.topInset, 24) + CompactNowPlayingView.expandedHeight + 24
+            let width = max(CompactNowPlayingView.maxPillWidth, CompactNowPlayingView.expandedWidth) + 24
+            let height = model.shapeTop + max(model.topInset, 24) + CompactNowPlayingView.expandedHeight + QuotaModel.lyricRow + 24
             panel.setFrame(NSRect(x: screen.frame.midX - width / 2, y: screen.frame.maxY - height, width: width, height: height), display: false)
             var instant = Transaction(); instant.disablesAnimations = true
             withTransaction(instant) { model.compactShown = false; model.compactExpanded = false }
