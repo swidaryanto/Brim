@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Combine
 import Foundation
 import ServiceManagement
 import UserNotifications
@@ -292,6 +293,9 @@ final class QuotaModel: ObservableObject {
     @Published var contentHeight: CGFloat = 0
     @Published var expanded = false
     @Published var showDetails = false
+    @Published var tab: PanelTab = .usage
+    // The small Now Playing tab beside the notch while the panel is closed.
+    @Published var compactShown = false
     // Grok Bot numbers over 30 minutes old are shown faded.
     var grokStale: Bool { grokUpdated.map { Date().timeIntervalSince($0) > 1800 } ?? true }
 }
@@ -392,6 +396,7 @@ struct NotchPanelShape: Shape {
 // the controls. Always dark, so it blends into the notch.
 struct QuotaPanel: View {
     @ObservedObject var model: QuotaModel
+    @ObservedObject var player: NowPlaying
     let refresh: () -> Void
     let quit: () -> Void
     var heightChanged: (CGFloat) -> Void = { _ in }
@@ -422,8 +427,13 @@ struct QuotaPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             // Clicking the strip behind the notch closes the panel, since the
             // panel can cover the menu bar pill that opened it.
-            Color.black.opacity(0.001).frame(height: max(model.topInset - 6, 0))
+            // Space for the notch only when there is one; without it the tabs
+            // sit near the top edge.
+            Color.black.opacity(0.001).frame(height: model.notchWidth >= 100 ? max(model.topInset - 6, 0) : 12)
                 .contentShape(Rectangle()).onTapGesture(perform: close)
+            // Tucked close under the notch, with a smaller gap to the content below.
+            PanelTabs(selection: $model.tab, musicPlaying: player.playing).padding(.top, -12).padding(.bottom, -6)
+            if model.tab == .music { MusicPlayerView(player: player) } else { Group {
             Grid(alignment: .topLeading, horizontalSpacing: 28, verticalSpacing: 14) {
                 GridRow {
                     HStack(spacing: 8) {
@@ -502,6 +512,7 @@ struct QuotaPanel: View {
                 Button(action: quit) { Image(systemName: "power").frame(width: 24, height: 24) }
                     .keyboardShortcut("q").help("Quit")
             }.buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary).padding(.top, -6)
+            } }
         }
         .padding(.horizontal, 30).padding(.bottom, 12)
         .fixedSize(horizontal: false, vertical: true)
@@ -594,6 +605,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var outsideMonitor: Any?
     private var localMonitor: Any?
     private let model = QuotaModel()
+    private let player = NowPlaying()
+    private var playerWatch: AnyCancellable?
+    private lazy var compact = NowPlayingCompact(model: model, player: player) { [weak self] in
+        self?.model.tab = .music
+        self?.showPanel()
+    }
     private var contentHeight: CGFloat = 260
     private var lastAttempt: Date?
     private var retryNotBefore: Date?
@@ -616,7 +633,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // AppKit can leave isVisible true even while the panel is hidden.
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        let host = QuotaHostingView(rootView: QuotaPanel(model: model, refresh: { [weak self] in self?.refresh(force: true) }, quit: { NSApp.terminate(nil) },
+        let host = QuotaHostingView(rootView: QuotaPanel(model: model, player: player, refresh: { [weak self] in self?.refresh(force: true) }, quit: { NSApp.terminate(nil) },
                                                        heightChanged: { [weak self] height in
             guard let self, height > 0, abs(height - self.contentHeight) > 0.5 else { return }
             self.contentHeight = height
@@ -636,6 +653,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             if event.type == .keyDown && event.keyCode == 53 { self.hidePanel(); return nil }
             if event.type != .keyDown { self.dismissIfOutside() }
             return event
+        }
+        player.start()
+        playerWatch = player.$playing.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] _ in
+            DispatchQueue.main.async { self?.updateCompact() }
         }
         setUpOpenAtLogin()
         setUpAlerts()
@@ -769,6 +790,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             withTransaction(instant) { model.expanded = false }
         }
         positionPanel()
+        compact.set(shown: false, on: nil)
         if !panel.isVisible || !model.expanded {
             panel.makeKeyAndOrderFront(nil)
             panel.displayIfNeeded()
@@ -804,6 +826,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             guard let self, !self.model.expanded else { return }
             self.panel.orderOut(nil)
+            self.updateCompact()
         }
     }
     @objc private func screenChanged() { if panel.isVisible { positionPanel() } }
@@ -814,19 +837,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         guard let screen = anchorFrame.flatMap({ anchor in
             NSScreen.screens.first { $0.frame.contains(NSPoint(x: anchor.midX, y: anchor.midY)) }
         }) ?? NSScreen.main else { return }
+        updateMetrics(for: screen)
+        // Tall enough for the panel with details, so it never resizes mid-animation.
+        let frame = quotaPanelFrame(screenFrame: screen.frame, height: max(contentHeight, 400))
+        if panel.frame != frame { panel.setFrame(frame, display: true) }
+    }
+    private func updateMetrics(for screen: NSScreen) {
         // Notch height, or the menu bar's height on screens without a notch.
         let inset = screen.safeAreaInsets.top > 0 ? screen.safeAreaInsets.top : screen.frame.maxY - screen.visibleFrame.maxY
         if model.topInset != inset { model.topInset = inset }
         var notch: CGFloat = 0
         if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea { notch = screen.frame.width - left.width - right.width }
-        // No notch: start from a small pill-sized tab instead.
-        if notch <= 0 { notch = 185 }
+        // No notch (e.g. Touch Bar MacBooks): a small gap, so the panel opens
+        // from a point and the music tab is a short pill.
+        if notch <= 0 { notch = 24 }
         if model.notchWidth != notch { model.notchWidth = notch }
         let width = min(440, screen.frame.width - 44)
         if model.panelWidth != width { model.panelWidth = width }
-        // Tall enough for the panel with details, so it never resizes mid-animation.
-        let frame = quotaPanelFrame(screenFrame: screen.frame, height: max(contentHeight, 400))
-        if panel.frame != frame { panel.setFrame(frame, display: true) }
+    }
+    // Shows the small Now Playing tab while music plays and the panel is closed.
+    private func updateCompact() {
+        let wanted = player.playing && !(panel.isVisible && model.expanded)
+        guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else { return }
+        if wanted { updateMetrics(for: screen) }
+        compact.set(shown: wanted, on: screen)
     }
     @objc private func togglePopover() {
         if panel.isVisible && model.expanded { hidePanel() }

@@ -37,6 +37,11 @@ cp "$binary_dir/Brim" "$app_dir/Contents/MacOS/Brim"
 cp "$project_dir/support/Info.plist" "$app_dir/Contents/Info.plist"
 mkdir -p "$app_dir/Contents/Resources"
 ditto "$binary_dir/Brim_Brim.bundle" "$app_dir/Contents/Resources/Brim_Brim.bundle"
+# Now Playing helper: a small library run through /usr/bin/perl, which macOS
+# still lets read song details (see support/nowplaying/NowPlayingHelper.m).
+clang -dynamiclib -fobjc-arc -O2 -framework Foundation -isysroot "${SDKROOT:-$(xcrun --show-sdk-path)}" \
+  "$project_dir/support/nowplaying/NowPlayingHelper.m" -o "$app_dir/Contents/Resources/libBrimNowPlaying.dylib"
+cp "$project_dir/support/nowplaying/nowplaying.pl" "$app_dir/Contents/Resources/nowplaying.pl"
 codesign --force --sign - "$app_dir"
 codesign --verify --deep --strict "$app_dir"
 # Replace the app only after the new build is ready.
