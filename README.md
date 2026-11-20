@@ -1,22 +1,68 @@
 # Brim
 
-**How close you are to the brim of your AI limits, at a glance.** A tiny native macOS app that shows how much of your Claude plan (5-hour and weekly) and your Grok Bot plan (weekly) you have left, in the menu bar or on the Touch Bar.
+**Your AI limits, music, tasks and voice, living in the notch.** A small native macOS app that started as a usage meter for Claude and Grok Bot and grew into a Dynamic Island for the Mac: a black notch panel that springs open, small live tabs at the top of the screen, and voice typing in Indonesian or English.
 
-<p align="center"><img src="docs/screenshot.png" alt="Brim panel in dark mode with Claude and Grok Bot usage" width="340"> <img src="docs/screenshot-light.png" alt="Brim panel in light mode" width="340"></p>
-<p align="center"><img src="docs/menubar.png" alt="Menu bar pills with the Claude mascot and Grok Bot mark, in light and dark menu bars" width="460"></p>
-<p align="center"><sub>Panel and menu bar rendered with example data.</sub></p>
+<p align="center"><img src="docs/screenshot.png" alt="Brim panel in island style: usage, music and tasks tabs, Claude 67% and Grok Bot 94% left" width="440"></p>
 
-- **Menu bar:** one pill per service, shaped like the macOS microphone indicator. The outline fills clockwise with the % left, with the logo and number inside. One colour, like Apple's own icons. It fades when the numbers are old.
-- **Touch Bar (optional):** takes over the whole Touch Bar like [Pock](https://pock.app): esc, a usage chip per service, an animated play/pause button, and brightness and volume meters you can slide. A simple style shows just the logos with a battery-style gauge.
-- **Panel:** Claude 5-hour and weekly % left with reset times and plan. Grok Bot weekly % left, its share of the limit, and a split by source (You, Routines, Bot-to-Bot) per day. Plus your Claude Code stats: tokens per day, streak, top models and projects.
-- **Alerts:** a notification at 80% and 95% used, once per reset period, for each limit.
-- **Light on requests:** Claude numbers come from the copy Claude Code already keeps on your Mac first; each service is asked at most every 5 minutes, with back-off when rate-limited.
-- **Small and private:** SwiftUI + AppKit, no dependencies, no analytics.
+## What it does
 
-<p align="center"><img src="docs/touchbar.png" alt="Brim on the Touch Bar: esc, Claude 72% resets 14.10, Grok Bot 100% resets 26 Nov, play button, brightness and volume meters" width="900"></p>
+**Usage**
+
+<p align="center"><img src="docs/menubar.png" alt="Menu bar pills with the Claude mascot and Grok Bot mark" width="460"></p>
+
+- **Menu bar pills:** one per service, shaped like the macOS microphone indicator, filling with the % left. They fade when the numbers are old.
+- **Notch panel:** click a pill and a black panel springs out of the notch (or the top of the screen on Macs without one). It shows Claude's 5-hour % left and Grok Bot's weekly % left with reset times. **Details** adds Claude's other limits, your Claude Code activity, and where Grok Bot's week went.
+- **Alerts:** a notification at 80% and 95% used, once per reset period.
+- **Claude countdown:** when a Claude limit is used up, a small tab counts down to the reset ("Claude back in 12m"), then pops "Claude is back".
+
+**Music**
+
+<p align="center"><img src="docs/lyrics.png" alt="Music pill with synced lyrics" width="264"></p>
+
+- **Now Playing:** works with any app or browser tab that reports to macOS, including YouTube Music in Chrome. A small tab at the top shows the album art and a moving sound wave.
+- **Hover to expand:** rest the pointer on the tab and it grows into a mini player with play/pause, skip and a progress bar you can drag.
+- **Synced lyrics:** the tab shows the line being sung, sliding up as the song goes. It stretches to fit long lines and splits very long ones in two. Lyrics come from [LRCLIB](https://lrclib.net).
+
+**Tasks**
+
+<p align="center"><img src="docs/alert.png" alt="Reminder due: the island shows the task with Done and dismiss" width="386"></p>
+
+- **Todoist and Reminders** in one list: today and overdue, tick to complete, and add new ones ("Call bank 14.30", "Standup besok 09.15"). Todoist's own date syntax works when adding to Todoist.
+- **Due alerts:** when a task or reminder with a time is due, the notch grows into a card with **Done** and dismiss, then shrinks back.
+
+**Voice typing**
+
+<p align="center"><img src="docs/voice.png" alt="Voice typing island: Listening 0:07 with the words appearing live" width="440"></p>
+
+- **Press 🌐 twice,** talk in Indonesian, English or a mix, then press 🌐 twice again, or end with **"kirim"** or **"send"** to type it and press Enter.
+- Your words show live in the notch. [Whisper](https://github.com/ggml-org/whisper.cpp) writes the final text on your Mac. It gets Indonesian words right where Apple's engines don't ("ketiga", not "tiga"). See the [benchmark](https://lab.widaryanto.com/brim/voice-benchmark/).
+- Fillers and repeated words are removed instantly. Optional on-device AI cleans up self-corrections and translates to English. Music pauses while you talk.
+- It types into whatever text box has the cursor: T3, Slack, Google Chat, Notes, anything.
+
+**System moments**
+
+<p align="center"><img src="docs/charging.png" alt="Charging island showing 88%" width="380"></p>
+
+- **Charging:** plug in and the island shows "Charging · 82% · full in 56m".
+- **Low battery:** a warning at 20% and 10%.
+- **Brightness and volume:** Touch Bar changes show as a small tab at the top of the screen instead of the big on-screen box.
+
+**Touch Bar (optional)**
+- Takes over the whole Touch Bar like [Pock](https://pock.app): esc, a usage chip per service, play/pause, and brightness and volume meters you can slide. A simple style shows just the logos with battery-style gauges.
+
+<p align="center"><img src="docs/touchbar.png" alt="Brim on the Touch Bar: esc, usage chips, play button, brightness and volume meters" width="900"></p>
 <p align="center"><img src="docs/touchbar-simple.png" alt="Brim on the Touch Bar, simple style with logos and vertical gauges" width="900"></p>
 
-**Requires:** macOS 14+, Apple Command Line Tools or Xcode. For Claude: Claude Code signed in with a Claude subscription (Pro, Max, Team or Enterprise). For Grok Bot: the Grok Bot app signed in. Either service on its own works. The Touch Bar mode needs a MacBook Pro with a Touch Bar. Tested on Apple Silicon.
+**Looks**
+- **Two styles:** **Notch** hangs from the top edge like the notch itself. **Island** is a floating pill that grows into a rounded card, like the iPhone's Dynamic Island. The style applies to everything: the panel, music, alerts, voice, and the brightness and volume tabs.
+
+## Requirements
+
+- macOS 14 or newer, and Apple Command Line Tools or Xcode. Tested on Apple Silicon.
+- **Claude:** Claude Code signed in with a Claude subscription (Pro, Max, Team or Enterprise).
+- **Grok Bot:** the Grok Bot app signed in. Either service works on its own.
+- **Voice typing:** macOS 26 or newer. For Whisper, `cmake` (`brew install cmake`); the installer builds whisper.cpp and downloads its small model (about 470 MB) once. Without it, Brim uses Apple's speech recognition.
+- **Touch Bar mode:** a MacBook Pro with a Touch Bar.
 
 ## Install
 
@@ -26,7 +72,9 @@ cd Brim
 ./scripts/install.sh
 ```
 
-Builds locally, installs to `/Applications` (or `~/Applications` if needed), and launches. No administrator password required. Run the same script again to update. To have an AI agent do it, point it at [INSTALL.md](INSTALL.md).
+Builds locally, installs to `/Applications` (or `~/Applications`), and launches. No administrator password needed. Run the same script again to update. To have an AI agent do it, point it at [INSTALL.md](INSTALL.md).
+
+The installer signs Brim with a local signing identity it creates in its own keychain (`brim-signing.keychain-db`), so macOS remembers the permissions you give Brim across updates.
 
 ## Settings
 
@@ -34,28 +82,61 @@ The gear button in the panel:
 
 - **Open at login** (on after the first launch).
 - **Usage alerts at 80% and 95%.**
+- **Show lyrics** (on).
+- **Voice typing (press 🌐 twice)**, with:
+  - **Clean up & translate with AI (slower)** (off).
+  - **Speech:** Whisper (most accurate, offline), Apple on this Mac, or Apple server (online).
+- **Disconnect Todoist** (when connected).
+- **Style:** Notch or Island.
 - **Show usage in:** Menu bar, Touch Bar, or Touch Bar simple.
+- **Open Claude usage**, **Open Grok Bot billing**, **Quit Brim**.
 
-In the Touch Bar modes the menu bar pills are hidden. Tap a usage chip to open the panel, or open Brim from Spotlight or Applications. The `›` button at the right hands the Touch Bar back to the app in front; the small mascot in the Control Strip brings Brim back. The esc key needs Accessibility access the first time (System Settings → Privacy & Security → Accessibility).
+To connect **Todoist**, open the ✓ tab, click **Open Todoist settings**, copy your API token there, and click **Paste token**. To show **Reminders**, click **Show Reminders** in the same tab.
+
+### Permissions macOS asks for
+
+| Permission | Asked when | Used for |
+|---|---|---|
+| Reminders | You click Show Reminders | Reading, completing and adding reminders |
+| Accessibility | You turn on voice typing, or first use the Touch Bar esc key | Seeing the 🌐 key and typing the text for you |
+| Microphone | First voice recording | Hearing you |
+| Speech Recognition | First voice recording | Apple's live words |
+| Notifications | First launch | Usage alerts |
+
+For voice typing, turn off Apple's own Dictation shortcut (System Settings → Keyboard → Dictation → Shortcut → Off) so 🌐🌐 isn't caught twice.
+
+## What leaves your Mac
+
+| What | Sent to | When |
+|---|---|---|
+| Your Claude Code login | `api.anthropic.com` (usage only) | When Claude Code's own saved numbers are over 5 minutes old |
+| Your Cursor login | `api2.cursor.sh` (usage only) | Grok Bot usage, at most every 5 minutes |
+| Your Todoist token | `api.todoist.com` | Only if you connect Todoist |
+| Song title, artist and length | `lrclib.net` | Once per song, if lyrics are on |
+| Your voice | Apple's servers | Only with **Speech: Apple server** |
+
+Voice is processed on your Mac by default: Apple's on-device recognizer for live words and Whisper for the final text. Reminders stay on your Mac (and your own iCloud). Brim never refreshes, stores, logs or sends the Claude or Cursor logins anywhere else. The Todoist token is kept in your login Keychain. No analytics.
 
 ## How it gets your usage
 
 **Claude**
 
 1. **Claude Code's local copy.** Claude Code saves its latest usage response in `~/.claude.json` (`cachedUsageUtilization`). Reading it needs no network request.
-2. **Claude directly.** When that copy is over 5 minutes old, Brim calls `https://api.anthropic.com/api/oauth/usage` with your existing Claude Code login. It reads the login from the Keychain item `Claude Code-credentials` through `/usr/bin/security`, the same tool Claude Code uses. Only the Claude part of that item is read.
+2. **Claude directly.** When that copy is over 5 minutes old, Brim calls `https://api.anthropic.com/api/oauth/usage` with your existing Claude Code login, read from the Keychain item `Claude Code-credentials` through `/usr/bin/security`. Only the Claude part of that item is read.
 
 **Grok Bot**
 
 Grok Bot shares the Cursor login saved in the Keychain item `cursor-access-token`. Brim reads it through `/usr/bin/security` and calls Cursor's dashboard service at `api2.cursor.sh` (`GetSandUsageStatus` for the weekly %, `GetGrokBotUsageBreakdown` for the split by source), the same calls the Grok Bot app makes for its Usage page.
 
-Brim never refreshes, stores, logs or sends either login anywhere else. If a session expires, it shows the last numbers faded and asks you to open Claude Code or Grok Bot. Only the usage numbers are cached in the app's preferences.
+If a session expires, Brim shows the last numbers faded and asks you to open Claude Code or Grok Bot. Only the usage numbers are cached.
 
-## Privacy & limitations
+## Limitations
 
-Brim is an unofficial tool, not affiliated with Anthropic, xAI or Anysphere. Both usage endpoints are undocumented and may change or rate-limit. Brim shows plan usage percentages, not costs.
+Brim is an unofficial tool, not affiliated with Anthropic, xAI, Anysphere, Todoist or LRCLIB. The usage endpoints are undocumented and may change or rate-limit. Brim shows plan usage percentages, not costs.
 
-The Touch Bar mode uses private macOS frameworks (DFRFoundation, DisplayServices, MediaRemote), as Pock and MTMR do. They work on current macOS but may break after an update; the setting is hidden when they are missing. Recent macOS often doesn't share what is playing, so the play/pause icon then follows your taps.
+Some features use private macOS frameworks (DFRFoundation and DisplayServices for the Touch Bar; MediaRemote, through a small helper run by `/usr/bin/perl`, for Now Playing), as Pock and MTMR do. They work on current macOS but may break after an update.
+
+Lyrics depend on LRCLIB having the song; without synced lyrics the music tab shows the art and title as before. Voice accuracy depends on the speech engine; the [benchmark](https://lab.widaryanto.com/brim/voice-benchmark/) shows what was measured.
 
 ## Development
 
@@ -64,10 +145,13 @@ swift build -c release   # with Command Line Tools on macOS 27, prefix SDKROOT=/
 zsh scripts/test-parser.sh
 zsh scripts/test-panel.sh
 zsh scripts/test-insights.sh
+zsh scripts/build-whisper.sh   # whisper.cpp + model, also run by install.sh
 ```
 
-To uninstall, quit Brim (power button in the panel), turn off "Open at login" first, and move `Brim.app` to the Trash.
+Logs for tasks, alerts and voice (counts and times, never what you say or type) are in `~/Library/Logs/Brim/tasks.log`.
+
+To uninstall: in the gear menu, turn off **Open at login**, then choose **Quit Brim**, and move `Brim.app` to the Trash. Optional leftovers: `~/Library/Application Support/Brim` (Whisper model), `~/Library/Caches/Brim`, and the `brim-signing.keychain-db` keychain.
 
 ## Credits
 
-Forked from [Mini Token Bar](https://github.com/sanekovs/minitokenbar) by Alex (a Codex quota menu-bar app), [MIT License](LICENSE). Touch Bar approach inspired by [Pock](https://github.com/pock/pock). Logos are drawn in code; see [asset attribution](Sources/Brim/Resources/ATTRIBUTION.md).
+Forked from [Mini Token Bar](https://github.com/sanekovs/minitokenbar) by Alex (a Codex quota menu-bar app), [MIT License](LICENSE). Touch Bar approach inspired by [Pock](https://github.com/pock/pock). Speech by [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT). Lyrics from [LRCLIB](https://lrclib.net). Logos are drawn in code; see [asset attribution](Sources/Brim/Resources/ATTRIBUTION.md).
