@@ -6,6 +6,10 @@ import Foundation
 final class Lyrics: ObservableObject {
     struct Line: Equatable { let time: Double; let text: String }
     @Published private(set) var lines: [Line] = []
+    // Lyrics without timing (LRCLIB has only the text). Never shown in the
+    // pill, which only shows a line when it is truly in sync; the hover
+    // player shows them as text that scrolls with the song.
+    @Published private(set) var plain: [String] = []
     private var key = ""
     private var task: Task<Void, Never>?
 
@@ -33,12 +37,14 @@ final class Lyrics: ObservableObject {
         guard newKey != key else { return }
         key = newKey
         lines = []
+        plain = []
         task?.cancel()
         task = Task { @MainActor [weak self] in
             let found = await Self.fetch(song: song, artist: singer, duration: duration, key: newKey)
             guard let self, !Task.isCancelled, self.key == newKey else { return }
-            self.lines = found
-            taskLog("lyrics \(found.isEmpty ? "none" : "\(found.count) lines")")
+            self.lines = found.synced
+            self.plain = found.synced.isEmpty ? found.plain : []
+            taskLog("lyrics \(found.synced.isEmpty ? (found.plain.isEmpty ? "none" : "plain \(found.plain.count) lines") : "\(found.synced.count) lines")")
         }
     }
 
@@ -46,6 +52,7 @@ final class Lyrics: ObservableObject {
         task?.cancel()
         key = ""
         if !lines.isEmpty { lines = [] }
+        if !plain.isEmpty { plain = [] }
     }
 
     // YouTube titles carry extras: "Hindia - Evaluasi (Official Music Video)".
@@ -82,17 +89,25 @@ final class Lyrics: ObservableObject {
         return lines.sorted { $0.time < $1.time }
     }
 
-    private static func fetch(song: String, artist: String, duration: Double, key: String) async -> [Line] {
+    static func plainLines(_ text: String) -> [String] {
+        text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    private static func fetch(song: String, artist: String, duration: Double, key: String) async -> (synced: [Line], plain: [String]) {
         // A stable file name from the song and artist (Swift's hashValue changes per run).
         let name = String(key.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" }.prefix(120))
-        let file = cacheDir.appendingPathComponent(name + ".lrc")
-        if let cached = try? String(contentsOf: file, encoding: .utf8) { return parse(cached) }
-        var found: String?
+        let file = cacheDir.appendingPathComponent(name + ".lrc"), textFile = cacheDir.appendingPathComponent(name + ".txt")
+        if let cached = try? String(contentsOf: file, encoding: .utf8) { return (parse(cached), []) }
+        if let cached = try? String(contentsOf: textFile, encoding: .utf8) { return ([], plainLines(cached)) }
+        var found: String?, text: String?
         // Exact match first (title, artist, length), then a search.
         if !artist.isEmpty, var parts = URLComponents(string: "https://lrclib.net/api/get") {
             parts.queryItems = [URLQueryItem(name: "track_name", value: song), URLQueryItem(name: "artist_name", value: artist)]
             if duration > 0 { parts.queryItems?.append(URLQueryItem(name: "duration", value: String(Int(duration.rounded())))) }
-            if let json = await get(parts.url) as? [String: Any] { found = json["syncedLyrics"] as? String }
+            if let json = await get(parts.url) as? [String: Any] {
+                found = (json["syncedLyrics"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                text = (json["plainLyrics"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            }
         }
         if found == nil, var parts = URLComponents(string: "https://lrclib.net/api/search") {
             parts.queryItems = [URLQueryItem(name: "q", value: "\(song) \(artist)".trimmingCharacters(in: .whitespaces))]
@@ -105,12 +120,28 @@ final class Lyrics: ObservableObject {
                 if let best, duration <= 0 || abs((best["duration"] as? Double ?? duration) - duration) < 20 {
                     found = best["syncedLyrics"] as? String
                 }
+                // No timing anywhere: keep the plain text of the closest match.
+                if found == nil, text == nil {
+                    let withText = results.filter { ($0["plainLyrics"] as? String)?.isEmpty == false }
+                    let close = withText.min { a, b in
+                        abs((a["duration"] as? Double ?? 0) - duration) < abs((b["duration"] as? Double ?? 0) - duration)
+                    }
+                    if let close, duration <= 0 || abs((close["duration"] as? Double ?? duration) - duration) < 20 {
+                        text = close["plainLyrics"] as? String
+                    }
+                }
             }
         }
-        guard let found, !found.isEmpty else { return [] }
         try? FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
-        try? found.write(to: file, atomically: true, encoding: .utf8)
-        return parse(found)
+        if let found, !found.isEmpty {
+            try? found.write(to: file, atomically: true, encoding: .utf8)
+            return (parse(found), [])
+        }
+        if let text, !text.isEmpty {
+            try? text.write(to: textFile, atomically: true, encoding: .utf8)
+            return ([], plainLines(text))
+        }
+        return ([], [])
     }
 
     private static func get(_ url: URL?) async -> Any? {

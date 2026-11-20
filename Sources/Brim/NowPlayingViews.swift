@@ -311,8 +311,10 @@ struct CompactNowPlayingView: View {
                     control("forward.fill", size: 13, help: "Next", action: player.next)
                 }
             }
-            if model.lyricExtra > 0 {
+            if model.lyricsShown && model.lyricExtra > 0 {
                 LyricLineView(lyrics: lyrics, player: player, size: 12).frame(height: Self.lyricHeight)
+            } else if model.plainLyricsShown && model.lyricExtra > 0 {
+                PlainLyricsView(lyrics: lyrics, player: player).frame(height: QuotaModel.plainLyricRow - 8)
             }
             if player.duration > 0 {
                 TimelineView(.periodic(from: .now, by: 0.5)) { context in
@@ -356,6 +358,39 @@ struct LyricLineView: View {
             .animation(.easeOut(duration: 0.35), value: index ?? -1)
             .clipped()
         }
+    }
+}
+
+// Lyrics without timing, in the hover player: the whole text in a short
+// window that scrolls with the song's progress, faded at the edges. Not a
+// karaoke line, just something to read along.
+struct PlainLyricsView: View {
+    @ObservedObject var lyrics: Lyrics
+    @ObservedObject var player: NowPlaying
+    static let lineHeight: CGFloat = 15
+    var body: some View {
+        GeometryReader { geometry in
+            TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                let total = CGFloat(lyrics.plain.count) * Self.lineHeight
+                let progress = player.duration > 0 ? min(max(player.elapsed(at: context.date) / player.duration, 0), 1) : 0
+                let offset = max(total - geometry.size.height, 0) * CGFloat(progress)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(lyrics.plain.enumerated()), id: \.offset) { _, line in
+                        Text(line).font(.system(size: 11)).foregroundStyle(.white.opacity(0.55))
+                            .lineLimit(1).truncationMode(.tail)
+                            .frame(height: Self.lineHeight, alignment: .leading)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .offset(y: -offset)
+                .animation(.linear(duration: 0.5), value: offset)
+            }
+        }
+        .clipped()
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.25),
+                                     .init(color: .black, location: 0.75), .init(color: .clear, location: 1)],
+                             startPoint: .top, endPoint: .bottom))
+        .help("Lyrics without timing")
     }
 }
 

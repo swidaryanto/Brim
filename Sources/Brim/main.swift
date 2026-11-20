@@ -301,8 +301,13 @@ final class QuotaModel: ObservableObject {
     // Synced lyrics found for the song (and lyrics turned on): the music
     // pill shows the line being sung; the hover player gets a lyric row.
     @Published var lyricsShown = false
-    static let lyricRow: CGFloat = 20
-    var lyricExtra: CGFloat { lyricsShown && claudeBack == nil ? Self.lyricRow : 0 }
+    // Only plain lyrics (no timing): shown in the hover player, not the pill.
+    @Published var plainLyricsShown = false
+    static let lyricRow: CGFloat = 20, plainLyricRow: CGFloat = 54
+    var lyricExtra: CGFloat {
+        guard claudeBack == nil else { return 0 }
+        return lyricsShown ? Self.lyricRow : plainLyricsShown ? Self.plainLyricRow : 0
+    }
     // When Claude's limit is used up: the time it comes back. The compact
     // tab counts down to it.
     @Published var claudeBack: Date?
@@ -763,10 +768,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 guard let self else { return }
                 self.lyrics.load(title: title, artist: self.player.artist, duration: duration)
             })
-        lyricsWatch.append(lyrics.$lines.receive(on: DispatchQueue.main).sink { [weak self] lines in
-            let shown = Lyrics.enabled && !lines.isEmpty
-            if self?.model.lyricsShown != shown {
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { self?.model.lyricsShown = shown }
+        lyricsWatch.append(lyrics.$lines.combineLatest(lyrics.$plain).receive(on: DispatchQueue.main).sink { [weak self] lines, plain in
+            let synced = Lyrics.enabled && !lines.isEmpty, text = Lyrics.enabled && lines.isEmpty && !plain.isEmpty
+            guard let self, self.model.lyricsShown != synced || self.model.plainLyricsShown != text else { return }
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+                self.model.lyricsShown = synced
+                self.model.plainLyricsShown = text
             }
         })
         reminders.start()
