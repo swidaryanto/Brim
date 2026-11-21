@@ -346,14 +346,21 @@ final class VoiceKeys {
             if !saved.isEmpty { board.writeObjects(saved) }
         }
     }
+    // Presses a key like a hand would: with ⌘, the ⌘ key really goes down
+    // first and up last (some apps, like Notes, ignore a bare ⌘ flag).
     private static func press(_ key: CGKeyCode, flags: CGEventFlags) {
-        let source = CGEventSource(stateID: .combinedSessionState)
-        for down in [true, false] {
-            guard let event = CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: down) else { continue }
+        let source = CGEventSource(stateID: .hidSystemState)
+        func post(_ code: CGKeyCode, _ down: Bool, _ flags: CGEventFlags) {
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down) else { return }
             event.flags = flags
             event.setIntegerValueField(.eventSourceUserData, value: ownEvent)
             event.post(tap: .cghidEventTap)
         }
+        let command = flags.contains(.maskCommand)
+        if command { post(55, true, .maskCommand) }
+        post(key, true, flags)
+        post(key, false, flags)
+        if command { post(55, false, []) }
     }
 }
 

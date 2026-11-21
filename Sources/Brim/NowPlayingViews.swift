@@ -3,37 +3,66 @@ import SwiftUI
 
 enum PanelTab { case usage, music, tasks }
 
-// Round icon tabs at the top of the panel: usage, music and tasks.
+// Segmented section bar: words in Notch style, compact icons in Island style.
 struct PanelTabs: View {
     @Binding var selection: PanelTab
     var musicPlaying: Bool
     var tasksOverdue = false
+    var compact: Bool = false
+    private let spring = Animation.spring(response: 0.35, dampingFraction: 0.86)
     var body: some View {
-        HStack(spacing: 6) {
-            tab(.usage, symbol: "gauge.with.dots.needle.50percent", help: "Usage")
-            tab(.music, symbol: "music.note", help: "Now Playing")
-            tab(.tasks, symbol: "checklist", help: "Todoist")
-            Spacer()
+        let inset: CGFloat = compact ? 2 : 3
+        let radius: CGFloat = compact ? 7 : 8
+        let inner: CGFloat = compact ? 5 : 6
+        return HStack(spacing: 0) {
+            HStack(spacing: compact ? 1 : 2) {
+                if compact {
+                    iconSegment(.usage, symbol: "gauge.with.dots.needle.50percent", help: "Usage")
+                    iconSegment(.music, symbol: "music.note", help: "Now Playing", dot: musicPlaying ? .green : nil)
+                    iconSegment(.tasks, symbol: "checklist", help: "Tasks", dot: tasksOverdue ? .red : nil)
+                } else {
+                    labelSegment(.usage, title: "Usage", help: "Usage limits")
+                    labelSegment(.music, title: "Music", help: "Now Playing", dot: musicPlaying ? .green : nil)
+                    labelSegment(.tasks, title: "Tasks", help: "Todoist and Reminders", dot: tasksOverdue ? .red : nil)
+                }
+            }
+            .padding(inset)
+            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+            Spacer(minLength: 0)
         }
     }
-    private func tab(_ value: PanelTab, symbol: String, help: String) -> some View {
-        let selected = selection == value
-        return Button(action: { withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { selection = value } }) {
-            Image(systemName: symbol).font(.system(size: 10, weight: .semibold))
-                .frame(width: 34, height: 20)
-                .foregroundStyle(selected ? Color.black : Color.white.opacity(0.85))
-                .background(selected ? Color.white.opacity(0.92) : Color.white.opacity(0.06), in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.white.opacity(selected ? 0 : 0.14), lineWidth: 1))
+    private func labelSegment(_ value: PanelTab, title: String, help: String, dot: Color? = nil) -> some View {
+        segmentButton(value, help: help, innerRadius: 6) {
+            HStack(spacing: 5) {
+                Text(title).font(.system(size: 11, weight: selection == value ? .semibold : .medium))
+                if let dot, selection != value {
+                    Circle().fill(dot).frame(width: 5, height: 5)
+                }
+            }
+            .padding(.horizontal, 11).padding(.vertical, 4)
+        }
+    }
+    private func iconSegment(_ value: PanelTab, symbol: String, help: String, dot: Color? = nil) -> some View {
+        segmentButton(value, help: help, innerRadius: 5) {
+            Image(systemName: symbol).font(.system(size: 9, weight: .semibold))
+                .frame(width: 30, height: 18)
                 .overlay(alignment: .topTrailing) {
-                    // A dot on the music tab while something plays.
-                    if value == .music && musicPlaying && !selected {
-                        Circle().fill(Color.green).frame(width: 4, height: 4).offset(x: -5, y: 3)
-                    }
-                    // A red dot on the tasks tab while something is overdue.
-                    if value == .tasks && tasksOverdue && !selected {
-                        Circle().fill(Color.red).frame(width: 4, height: 4).offset(x: -5, y: 3)
+                    if let dot, selection != value {
+                        Circle().fill(dot).frame(width: 4, height: 4).offset(x: -4, y: 2)
                     }
                 }
+        }
+    }
+    private func segmentButton<Label: View>(_ value: PanelTab, help: String, innerRadius: CGFloat, @ViewBuilder label: () -> Label) -> some View {
+        let selected = selection == value
+        return Button(action: { withAnimation(spring) { selection = value } }) {
+            label()
+                .foregroundStyle(selected ? Color.black : Color.white.opacity(0.88))
+                .background(selected ? Color.white.opacity(0.92) : Color.clear,
+                            in: RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
         }.buttonStyle(.plain).help(help)
     }
 }

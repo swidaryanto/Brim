@@ -500,10 +500,11 @@ struct QuotaPanel: View {
                 }.buttonStyle(.plain).padding(.top, -10).padding(.bottom, 4)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
-            // Tabs on the left, the few controls on the right of the same row.
+            // Section bar on the left, refresh and settings on the right of the same row.
             HStack(spacing: 6) {
                 PanelTabs(selection: $model.tab, musicPlaying: player.playing,
-                          tasksOverdue: todoist.overdueCount + reminders.tasks.filter { $0.overdue() }.count > 0)
+                          tasksOverdue: todoist.overdueCount + reminders.tasks.filter { $0.overdue() }.count > 0,
+                          compact: model.islandStyle)
                 if model.tab == .usage {
                     Button(action: { refresh() }) {
                         Image(systemName: "arrow.triangle.2.circlepath").frame(width: 24, height: 20)
@@ -594,7 +595,9 @@ struct QuotaPanel: View {
     // Simple rows under the numbers: Claude's other limits and local
     // activity (this Mac only), then where Grok Bot's week went.
     private var infoLine: some View {
-        var claude: [(String, String)] = (model.snapshot?.groups.first?.windows.dropFirst() ?? []).map { ($0.label, "\($0.remaining)%") }
+        var claude: [(String, String)] = (model.snapshot?.groups.first?.windows.dropFirst() ?? []).map { window in
+            (window.label, "\(window.remaining)%" + (window.reset == nil ? "" : " · " + resetPhrase(window)))
+        }
         claude += (model.snapshot?.groups.dropFirst() ?? []).map { group in
             (group.name, group.windows.map { "\($0.remaining)%" }.joined(separator: " / "))
         }
@@ -757,9 +760,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return event
         }
         player.start()
-        playerWatch = player.$playing.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] _ in
-            DispatchQueue.main.async { self?.updateCompact() }
-        }
+        playerWatch = player.$playing.removeDuplicates().combineLatest(model.$compactExpanded.removeDuplicates())
+            .receive(on: DispatchQueue.main).sink { [weak self] _ in
+                DispatchQueue.main.async { self?.updateCompact() }
+            }
         todoist.start()
         // Lyrics follow the song: look them up once the title and length settle.
         lyricsWatch.append(player.$title.combineLatest(player.$duration)
@@ -1158,7 +1162,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     // Shows the small tab while the panel is closed and no alert is showing:
     // Claude's countdown while its limit is used up, else the song.
     private func updateCompact() {
-        let wanted = (player.playing || model.claudeBack != nil) && !island.isShowing && !voiceTyping.active && !(panel.isVisible && model.expanded)
+        // While the hover player is open it stays, even when the music
+        // pauses or the track changes; it hides once the pointer leaves.
+        let wanted = (player.playing || model.claudeBack != nil || model.compactExpanded) && !island.isShowing && !voiceTyping.active && !(panel.isVisible && model.expanded)
         guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else { return }
         if wanted { updateMetrics(for: screen) }
         compact.set(shown: wanted, on: screen)
