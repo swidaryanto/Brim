@@ -8,22 +8,31 @@ struct PanelTabs: View {
     @Binding var selection: PanelTab
     var musicPlaying: Bool
     var tasksOverdue = false
+    var showMusic = true
+    var showTasks = true
     var compact: Bool = false
     private let spring = Animation.spring(response: 0.35, dampingFraction: 0.86)
     var body: some View {
         let inset: CGFloat = compact ? 2 : 3
         let radius: CGFloat = compact ? 7 : 8
-        let inner: CGFloat = compact ? 5 : 6
         return HStack(spacing: 0) {
             HStack(spacing: compact ? 1 : 2) {
                 if compact {
                     iconSegment(.usage, symbol: "gauge.with.dots.needle.50percent", help: "Usage")
-                    iconSegment(.music, symbol: "music.note", help: "Now Playing", dot: musicPlaying ? .green : nil)
-                    iconSegment(.tasks, symbol: "checklist", help: "Tasks", dot: tasksOverdue ? .red : nil)
+                    if showMusic {
+                        iconSegment(.music, symbol: "music.note", help: "Now Playing", dot: musicPlaying ? .green : nil)
+                    }
+                    if showTasks {
+                        iconSegment(.tasks, symbol: "checklist", help: "Tasks", dot: tasksOverdue ? .red : nil)
+                    }
                 } else {
                     labelSegment(.usage, title: "Usage", help: "Usage limits")
-                    labelSegment(.music, title: "Music", help: "Now Playing", dot: musicPlaying ? .green : nil)
-                    labelSegment(.tasks, title: "Tasks", help: "Todoist and Reminders", dot: tasksOverdue ? .red : nil)
+                    if showMusic {
+                        labelSegment(.music, title: "Music", help: "Now Playing", dot: musicPlaying ? .green : nil)
+                    }
+                    if showTasks {
+                        labelSegment(.tasks, title: "Tasks", help: "Todoist and Reminders", dot: tasksOverdue ? .red : nil)
+                    }
                 }
             }
             .padding(inset)
@@ -445,6 +454,7 @@ final class NowPlayingCompact {
         }))
         host.sizingOptions = []
         panel.contentView = host
+        CaptureStealth.shared.track(panel)
         // Mouse moves anywhere: no permission needed for watching the pointer.
         let handler: (NSEvent) -> Void = { [weak self] _ in self?.pointerMoved() }
         if let global = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: handler) { monitors.append(global) }

@@ -103,6 +103,7 @@ final class AlertIsland {
         }))
         host.sizingOptions = []
         panel.contentView = host
+        CaptureStealth.shared.track(panel)
     }
 
     // Grows out of the notch, stays a few seconds (longer while the pointer

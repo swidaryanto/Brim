@@ -293,6 +293,8 @@ final class QuotaModel: ObservableObject {
     @Published var contentHeight: CGFloat = 0
     @Published var expanded = false
     @Published var showDetails = false
+    @Published var settingsOpen = false
+    @Published var settingsTab: SettingsTab = .general
     @Published var tab: PanelTab = .usage
     // The small Now Playing tab beside the notch while the panel is closed.
     @Published var compactShown = false
@@ -451,6 +453,7 @@ struct NotchPanelShape: Shape {
 // the controls. Always dark, so it blends into the notch.
 struct QuotaPanel: View {
     @ObservedObject var model: QuotaModel
+    @ObservedObject var settings: PanelSettingsStore
     @ObservedObject var player: NowPlaying
     @ObservedObject var todoist: Todoist
     @ObservedObject var reminders: Reminders
@@ -500,11 +503,35 @@ struct QuotaPanel: View {
                 }.buttonStyle(.plain).padding(.top, -10).padding(.bottom, 4)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
+            if model.settingsOpen {
+                HStack(spacing: 6) {
+                    Button(action: {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { model.settingsOpen = false }
+                    }) {
+                        HStack(spacing: 3) {
+                            Image(systemName: "chevron.left").font(.system(size: 9, weight: .semibold))
+                            Text("Back")
+                        }.padding(.horizontal, 9).frame(height: 20)
+                            .background(Color.white.opacity(0.08), in: Capsule())
+                    }.buttonStyle(.plain)
+                    SettingsTabs(selection: $model.settingsTab, voiceAvailable: settings.voiceSupported,
+                                 compact: model.islandStyle)
+                }
+                .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
+                .padding(.top, -12).padding(.bottom, -4)
+                ScrollView {
+                    PanelSettingsView(model: model, tab: model.settingsTab, store: settings)
+                }
+                .scrollIndicators(.hidden)
+            } else {
             // Section bar on the left, refresh and settings on the right of the same row.
             HStack(spacing: 6) {
-                PanelTabs(selection: $model.tab, musicPlaying: player.playing,
-                          tasksOverdue: todoist.overdueCount + reminders.tasks.filter { $0.overdue() }.count > 0,
-                          compact: model.islandStyle)
+                if BrimFeatures.enabled(.music) || BrimFeatures.enabled(.tasks) {
+                    PanelTabs(selection: $model.tab, musicPlaying: player.playing,
+                              tasksOverdue: todoist.overdueCount + reminders.tasks.filter { $0.overdue() }.count > 0,
+                              showMusic: BrimFeatures.enabled(.music), showTasks: BrimFeatures.enabled(.tasks),
+                              compact: model.islandStyle)
+                }
                 if model.tab == .usage {
                     Button(action: { refresh() }) {
                         Image(systemName: "arrow.triangle.2.circlepath").frame(width: 24, height: 20)
@@ -529,7 +556,9 @@ struct QuotaPanel: View {
             }
             .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
             .padding(.top, -12).padding(.bottom, -6)
-            if model.tab == .music { MusicPlayerView(player: player) } else if model.tab == .tasks { TasksView(todoist: todoist, reminders: reminders) } else { Group {
+            if model.tab == .music, BrimFeatures.enabled(.music) { MusicPlayerView(player: player) }
+            else if model.tab == .tasks, BrimFeatures.enabled(.tasks) { TasksView(todoist: todoist, reminders: reminders) }
+            else { Group {
             Grid(alignment: .topLeading, horizontalSpacing: 28, verticalSpacing: 14) {
                 GridRow {
                     HStack(spacing: 8) {
@@ -580,6 +609,7 @@ struct QuotaPanel: View {
             }
             if model.showDetails { infoLine.transition(.opacity) }
             } }
+            }
         }
         // Even space on all four sides (the top comes from the strip above).
         .padding(.horizontal, 16).padding(.bottom, 14)
@@ -705,6 +735,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return island
     }()
     private var playerWatch: AnyCancellable?
+    private let settingsStore = PanelSettingsStore()
     private lazy var compact = NowPlayingCompact(model: model, player: player, lyrics: lyrics) { [weak self] in
         guard let self else { return }
         self.model.tab = self.model.claudeBack != nil ? .usage : .music
@@ -714,6 +745,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var lastAttempt: Date?
     private var retryNotBefore: Date?
     private var backoff: TimeInterval = 0
+    private var menuBarHiddenForCapture = false
     private static let cacheKey = "lastUsage"
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -732,7 +764,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // AppKit can leave isVisible true even while the panel is hidden.
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        let host = QuotaHostingView(rootView: QuotaPanel(model: model, player: player, todoist: todoist, reminders: reminders, refresh: { [weak self] in self?.refresh(force: true) }, quit: { NSApp.terminate(nil) },
+        settingsStore.delegate = self
+        let host = QuotaHostingView(rootView: QuotaPanel(model: model, settings: settingsStore, player: player, todoist: todoist, reminders: reminders, refresh: { [weak self] in self?.refresh(force: true) }, quit: { NSApp.terminate(nil) },
                                                        heightChanged: { [weak self] height in
             guard let self, height > 0, abs(height - self.contentHeight) > 0.5 else { return }
             self.contentHeight = height
@@ -740,10 +773,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { self.model.contentHeight = height }
             // The window only grows, and only if the content outgrows it.
             if self.panel.isVisible, height + 16 > self.panel.frame.height { self.positionPanel() }
-        }, showSettings: { [weak self] in self?.showSettingsMenu() }, close: { [weak self] in self?.hidePanel() }))
+        }, showSettings: { [weak self] in self?.openSettingsInPanel() }, close: { [weak self] in self?.hidePanel() }))
         panel.onCancel = { [weak self] in self?.hidePanel() }
         host.sizingOptions = []
         panel.contentView = host
+        CaptureStealth.shared.track(panel)
+        CaptureStealth.shared.start()
+        NotificationCenter.default.addObserver(self, selector: #selector(modulesDidChange), name: .brimModulesChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(captureStealthChanged), name: .brimCaptureStealthChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(screenCaptureChanged), name: .brimScreenCaptureChanged, object: nil)
         outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             self?.dismissIfOutside()
         }
@@ -847,107 +885,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let status = SMAppService.mainApp.status
         model.openAtLogin = status == .enabled || status == .requiresApproval
     }
-    // Settings menu, opened from the gear button at the mouse position.
-    private func showSettingsMenu() {
-        let menu = NSMenu()
-        let login = NSMenuItem(title: "Open at login", action: #selector(toggleOpenAtLogin), keyEquivalent: "")
-        login.target = self
-        login.state = model.openAtLogin == true ? .on : .off
-        menu.addItem(login)
-        let alerts = NSMenuItem(title: "Usage alerts at 80% and 95%", action: #selector(toggleAlerts), keyEquivalent: "")
-        alerts.target = self
-        alerts.state = alertsEnabled ? .on : .off
-        menu.addItem(alerts)
-        menu.addItem(.separator())
-        let styleHeader = NSMenuItem(title: "Style", action: nil, keyEquivalent: "")
-        styleHeader.isEnabled = false
-        menu.addItem(styleHeader)
-        for (title, island) in [("Notch", false), ("Island", true)] {
-            let item = NSMenuItem(title: title, action: #selector(setShapeStyle(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = island ? 1 : 0
-            item.state = model.islandStyle == island ? .on : .off
-            item.indentationLevel = 1
-            menu.addItem(item)
+    private func openSettingsInPanel() {
+        if !(panel.isVisible && model.expanded) { showPanel() }
+        settingsStore.refresh()
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) {
+            model.settingsOpen = true
+            model.settingsTab = .general
+            model.showDetails = false
         }
-        menu.addItem(.separator())
-        let lyricsItem = NSMenuItem(title: "Show lyrics", action: #selector(toggleLyrics), keyEquivalent: "")
-        lyricsItem.target = self
-        lyricsItem.state = Lyrics.enabled ? .on : .off
-        menu.addItem(lyricsItem)
-        if VoiceTyping.supported {
-            let voice = NSMenuItem(title: "Voice typing (press 🌐 twice)", action: #selector(toggleVoiceTyping), keyEquivalent: "")
-            voice.target = self
-            voice.state = voiceTyping.enabled ? .on : .off
-            menu.addItem(voice)
-            if voiceTyping.enabled {
-                let ai = NSMenuItem(title: "Clean up & translate with AI (slower)", action: #selector(toggleVoiceAI), keyEquivalent: "")
-                ai.target = self
-                ai.state = voiceTyping.voice.useAI ? .on : .off
-                ai.indentationLevel = 1
-                menu.addItem(ai)
-                for (title, engine) in [("Speech: Whisper (most accurate, offline)", "whisper"),
-                                        ("Speech: Apple on this Mac", "device"),
-                                        ("Speech: Apple server (online)", "server")] {
-                    let item = NSMenuItem(title: title, action: #selector(setVoiceEngine(_:)), keyEquivalent: "")
-                    item.target = self
-                    item.representedObject = engine
-                    item.state = voiceTyping.voice.engine == engine ? .on : .off
-                    item.indentationLevel = 1
-                    if engine == "whisper" && !Whisper.available { item.isEnabled = false; item.title += " (not installed)" }
-                    menu.addItem(item)
-                }
-            }
-        }
-        if todoist.connected {
-            let disconnect = NSMenuItem(title: "Disconnect Todoist", action: #selector(disconnectTodoist), keyEquivalent: "")
-            disconnect.target = self
-            menu.addItem(disconnect)
-        }
-        if PrivateTouchBar.isAvailable {
-            menu.addItem(.separator())
-            let header = NSMenuItem(title: "Show usage in", action: nil, keyEquivalent: "")
-            header.isEnabled = false
-            menu.addItem(header)
-            for (title, action, on) in [("Menu bar", #selector(showInMenuBar), !showInTouchBar),
-                                        ("Touch Bar", #selector(showInTouchBarSelected), showInTouchBar && display == "touchBar"),
-                                        ("Touch Bar, simple", #selector(showInTouchBarSimple), showInTouchBar && display == "touchBarSimple")] {
-                let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-                item.target = self
-                item.state = on ? .on : .off
-                item.indentationLevel = 1
-                menu.addItem(item)
-            }
-        }
-        menu.addItem(.separator())
-        for (title, url) in [("Open Claude usage", "https://claude.ai/settings/usage"), ("Open Grok Bot billing", "https://cursor.com/v2/billing?host=desktop")] {
-            let item = NSMenuItem(title: title, action: #selector(openLink(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = url
-            menu.addItem(item)
-        }
-        menu.addItem(.separator())
-        let quit = NSMenuItem(title: "Quit Brim", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        quit.target = NSApp
-        menu.addItem(quit)
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
-    @objc private func disconnectTodoist() { todoist.disconnect() }
-    @objc private func openLink(_ sender: NSMenuItem) {
-        if let url = (sender.representedObject as? String).flatMap(URL.init(string:)) { NSWorkspace.shared.open(url) }
-    }
-    @objc private func toggleLyrics() {
-        UserDefaults.standard.set(!Lyrics.enabled, forKey: Lyrics.showKey)
-        if Lyrics.enabled { lyrics.load(title: player.title, artist: player.artist, duration: player.duration) }
+    private func setLyricsEnabled(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Lyrics.showKey)
+        if on { lyrics.load(title: player.title, artist: player.artist, duration: player.duration) }
         else { lyrics.clear() }
     }
-    @objc private func toggleVoiceTyping() { voiceTyping.setEnabled(!voiceTyping.enabled) }
-    @objc private func toggleVoiceAI() { voiceTyping.setAI(!voiceTyping.voice.useAI) }
-    @objc private func setVoiceEngine(_ sender: NSMenuItem) {
-        if let engine = sender.representedObject as? String { voiceTyping.setEngine(engine) }
+    private func setUsageAlertsEnabled(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Self.alertsKey)
+        setUpAlerts()
+        if on, let snapshot = model.snapshot { checkAlerts(snapshot) }
+        if on, let grok = model.grok { checkAlerts([grok.window], service: "Grok Bot", prefix: "grok-") }
     }
-    @objc private func setShapeStyle(_ sender: NSMenuItem) {
-        let island = sender.tag == 1
+    @objc private func modulesDidChange() {
+        normalizePanelTab()
+        if !BrimFeatures.enabled(.tasks) { island.close() }
+        updateMenuBar()
+        updateCompact()
+    }
+    @objc private func captureStealthChanged() { CaptureStealth.shared.applyAll() }
+    @objc private func screenCaptureChanged() { applyScreenShareStealth() }
+    private func normalizePanelTab() {
+        if model.tab == .music, !BrimFeatures.enabled(.music) { model.tab = .usage }
+        if model.tab == .tasks, !BrimFeatures.enabled(.tasks) { model.tab = .usage }
+    }
+    private func applyScreenShareStealth() {
+        let shared = CaptureStealth.shared.screenIsShared
+        if BrimFeatures.hideWhileShared, shared {
+            if panel.isVisible { hidePanel() }
+            compact.set(shown: false, on: nil)
+            island.close()
+            if BrimFeatures.hideMenuBarWhileShared, !showInTouchBar, statusItem.isVisible {
+                statusItem.isVisible = false
+                menuBarHiddenForCapture = true
+            }
+            return
+        }
+        if menuBarHiddenForCapture {
+            statusItem.isVisible = true
+            menuBarHiddenForCapture = false
+            applyDisplayMode()
+        }
+        if !shared { updateCompact() }
+    }
+    private func applyIslandStyle(_ island: Bool) {
         UserDefaults.standard.set(island ? "island" : "notch", forKey: QuotaModel.styleKey)
         withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { model.islandStyle = island }
         if panel.isVisible { positionPanel() }
@@ -963,9 +952,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if showInTouchBar { usageBar.show() } else { usageBar.hide() }
         updateMenuBar()
     }
-    @objc private func showInMenuBar() { setDisplay("menuBar") }
-    @objc private func showInTouchBarSelected() { setDisplay("touchBar") }
-    @objc private func showInTouchBarSimple() { setDisplay("touchBarSimple") }
     private func setDisplay(_ value: String) {
         UserDefaults.standard.set(value, forKey: Self.displayKey)
         applyDisplayMode()
@@ -979,12 +965,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         guard canNotify else { return }
         UNUserNotificationCenter.current().delegate = self
         if alertsEnabled { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
-    }
-    @objc private func toggleAlerts() {
-        UserDefaults.standard.set(!alertsEnabled, forKey: Self.alertsKey)
-        setUpAlerts()
-        if alertsEnabled, let snapshot = model.snapshot { checkAlerts(snapshot) }
-        if alertsEnabled, let grok = model.grok { checkAlerts([grok.window], service: "Grok Bot", prefix: "grok-") }
     }
     private func checkAlerts(_ snapshot: QuotaSnapshot) { checkAlerts(snapshot.groups.flatMap(\.windows), service: "Claude", prefix: "") }
     // prefix keeps each service's periods apart (Claude and Grok Bot both have weekly windows).
@@ -1011,8 +991,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         [.banner, .sound]
     }
-    @objc private func toggleOpenAtLogin() { setOpenAtLogin(!(model.openAtLogin ?? false)) }
-    private func setOpenAtLogin(_ on: Bool) {
+    private func applyOpenAtLogin(_ on: Bool) {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             if SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
@@ -1028,6 +1007,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return false
     }
     private func showPanel() {
+        normalizePanelTab()
         if !panel.isVisible {
             var instant = Transaction(); instant.disablesAnimations = true
             withTransaction(instant) { model.expanded = false }
@@ -1067,7 +1047,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     // Shrinks back into the notch, then hides the window.
     private func hidePanel() {
         guard panel.isVisible, model.expanded else { return }
-        withAnimation(.spring(response: 0.3, dampingFraction: 1)) { model.expanded = false }
+        withAnimation(.spring(response: 0.3, dampingFraction: 1)) { model.expanded = false; model.settingsOpen = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             guard let self, !self.model.expanded else { return }
             self.panel.orderOut(nil)
@@ -1104,6 +1084,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     // for 8 seconds (or until clicked). Only times passed since the last
     // check count, so nothing old fires at launch.
     private func checkDueAlerts() {
+        guard BrimFeatures.enabled(.tasks) else { return }
         let now = Date(), since = alertCheck
         alertCheck = now
         let due = (todoist.tasks + reminders.tasks).filter { task in
@@ -1133,6 +1114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     // Short system moments (charging, low battery, Claude back) use the same
     // island; skipped while the panel is open.
     private func showMoment(_ moment: IslandMoment) {
+        guard BrimFeatures.enabled(.systemMoments) else { return }
         guard !(panel.isVisible && model.expanded), !(island.isShowing && island.island.moment?.task != nil),
               let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else { return }
         updateMetrics(for: screen)
@@ -1164,7 +1146,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private func updateCompact() {
         // While the hover player is open it stays, even when the music
         // pauses or the track changes; it hides once the pointer leaves.
-        let wanted = (player.playing || model.claudeBack != nil || model.compactExpanded) && !island.isShowing && !voiceTyping.active && !(panel.isVisible && model.expanded)
+        let musicWanted = BrimFeatures.enabled(.music) && (player.playing || model.compactExpanded)
+        let claudeWanted = BrimFeatures.enabled(.systemMoments) && model.claudeBack != nil
+        let sharing = BrimFeatures.hideWhileShared && CaptureStealth.shared.screenIsShared
+        let wanted = (musicWanted || claudeWanted) && !sharing && !island.isShowing && !voiceTyping.active && !(panel.isVisible && model.expanded)
         guard let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else { return }
         if wanted { updateMetrics(for: screen) }
         compact.set(shown: wanted, on: screen)
@@ -1176,6 +1161,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private func showUsage(_ snapshot: QuotaSnapshot, stale: Bool) { updateMenuBar() }
     // Claude ring first; the Grok Bot ring appears once Grok Bot usage is known.
     private func updateMenuBar() {
+        guard !menuBarHiddenForCapture else { return }
+        if !BrimFeatures.enabled(.menuBarUsage), !showInTouchBar {
+            statusItem.button?.image = menuBarImage(remaining: nil, stale: true)
+            statusItem.button?.setAccessibilityLabel("Brim")
+            statusItem.button?.toolTip = "Open Brim"
+            return
+        }
         let claude = model.snapshot?.menuRemaining
         // One-colour logos in a template image, so macOS draws the whole
         // indicator in the menu bar's own colour, like its system icons.
@@ -1435,6 +1427,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         } catch { return .failure(error) }
     }
     private static func failure(_ message: String) -> NSError { NSError(domain: "Brim", code: 1, userInfo: [NSLocalizedDescriptionKey: message]) }
+}
+
+extension AppDelegate: BrimSettingsDelegate {
+    func settingsRefresh() { syncOpenAtLogin() }
+    func setOpenAtLogin(_ on: Bool) { applyOpenAtLogin(on) }
+    func setUsageAlerts(_ on: Bool) { setUsageAlertsEnabled(on) }
+    func setIslandStyle(_ island: Bool) { applyIslandStyle(island) }
+    func setLyrics(_ on: Bool) { setLyricsEnabled(on) }
+    func setHideFromCapture(_ on: Bool) { BrimFeatures.hideFromCapture = on }
+    func setHideWhileShared(_ on: Bool) { BrimFeatures.hideWhileShared = on }
+    func setHideMenuBarWhileShared(_ on: Bool) { BrimFeatures.hideMenuBarWhileShared = on }
+    func setVoiceEnabled(_ on: Bool) { voiceTyping.setEnabled(on) }
+    func setVoiceAI(_ on: Bool) { voiceTyping.setAI(on) }
+    func setVoiceEngine(_ engine: String) { voiceTyping.setEngine(engine) }
+    func setDisplayMode(_ mode: String) { setDisplay(mode) }
+    func disconnectTodoist() { todoist.disconnect() }
+    func openURL(_ url: String) { if let link = URL(string: url) { NSWorkspace.shared.open(link) } }
+    func quit() { NSApp.terminate(nil) }
+    var openAtLogin: Bool { model.openAtLogin ?? false }
+    var usageAlerts: Bool { alertsEnabled }
+    var islandStyle: Bool { model.islandStyle }
+    var showLyrics: Bool { Lyrics.enabled }
+    var hideFromCapture: Bool { BrimFeatures.hideFromCapture }
+    var hideWhileShared: Bool { BrimFeatures.hideWhileShared }
+    var hideMenuBarWhileShared: Bool { BrimFeatures.hideMenuBarWhileShared }
+    var todoistConnected: Bool { todoist.connected }
+    var touchBarAvailable: Bool { PrivateTouchBar.isAvailable }
+    var displayMode: String { display }
+    var voiceSupported: Bool { VoiceTyping.supported }
+    var voiceEnabled: Bool { voiceTyping.enabled }
+    var voiceAI: Bool { voiceTyping.voice.useAI }
+    var voiceEngine: String { voiceTyping.voice.engine }
+    var whisperAvailable: Bool { Whisper.available }
 }
 
 let appDelegate = AppDelegate()
