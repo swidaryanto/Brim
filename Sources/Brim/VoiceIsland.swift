@@ -194,6 +194,7 @@ final class VoiceTyping {
         let host = NSHostingView(rootView: VoiceIslandView(voice: voice, model: model))
         host.sizingOptions = []
         panel.contentView = host
+        CaptureStealth.shared.track(panel)
         keys.onDoubleFn = { [weak self] in self?.toggle() }
         keys.onKey = { [weak self] code in self?.key(code) ?? false }
     }

@@ -373,6 +373,7 @@ final class LevelHUD {
             bar.heightAnchor.constraint(equalToConstant: 5),
         ])
         panel.contentView = shape
+        CaptureStealth.shared.track(panel)
     }
     private static var island: Bool { UserDefaults.standard.string(forKey: QuotaModel.styleKey) == "island" }
     // Panel frame with its top on the screen's top edge, `open` or tucked into the notch.
@@ -392,6 +393,7 @@ final class LevelHUD {
         return NSRect(x: screen.frame.midX - width / 2, y: screen.frame.maxY - height, width: width, height: max(height, 1))
     }
     func show(title text: String, symbol: String, value: Float) {
+        guard BrimFeatures.enabled(.volumeBrightness) else { return }
         title.stringValue = text
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         bar.value = CGFloat(max(0, min(1, value)))
