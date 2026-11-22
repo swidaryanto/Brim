@@ -182,6 +182,8 @@ struct PanelSettingsView: View {
     @ObservedObject var model: QuotaModel
     var tab: SettingsTab
     @ObservedObject var store: PanelSettingsStore
+    @ObservedObject var meetings: CalendarWatch
+    @State private var meetingPrefs = 0
     var compact: Bool { model.islandStyle }
 
     var body: some View {
@@ -220,12 +222,88 @@ struct PanelSettingsView: View {
     }
 
     private var islandContent: some View {
-        group(nil) {
-            ForEach(BrimFeatures.Module.allCases, id: \.rawValue) { module in
-                if module != BrimFeatures.Module.allCases.first { divider() }
-                moduleRow(module)
+        VStack(alignment: .leading, spacing: 12) {
+            group(nil) {
+                ForEach(BrimFeatures.Module.allCases, id: \.rawValue) { module in
+                    if module != BrimFeatures.Module.allCases.first { divider() }
+                    moduleRow(module)
+                }
+            }
+            if BrimFeatures.enabled(.meetings) {
+                meetingsSettings.id(meetingPrefs)
             }
         }
+    }
+
+  private var meetingsSettings: some View {
+        group("Calendar meetings") {
+            Text("Brim reads timed events from Calendar (not all-day blocks). macOS will ask for full calendar access the first time you allow it.")
+                .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if meetings.access != .granted {
+                divider()
+                Button(action: { meetings.requestAccess() }) {
+                    Text(meetings.access == .denied ? "Open Calendar privacy settings" : "Allow calendar access")
+                        .font(.system(size: 11, weight: .medium)).foregroundStyle(.primary.opacity(0.9))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }.buttonStyle(.plain)
+            }
+            divider()
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Remind before start").font(.system(size: 10)).foregroundStyle(.secondary)
+                miniSegment(selection: leadBinding, options: [("5 min", 5), ("10 min", 10), ("15 min", 15)], action: { _ in meetings.tick() })
+            }
+            divider()
+            rowToggle("Show again when meeting starts", showAtStartBinding) { MeetingSettings.showAtStart = $0; meetings.tick() }
+            divider()
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Ignore events longer than").font(.system(size: 10)).foregroundStyle(.secondary)
+                miniSegment(selection: maxHoursBinding, options: [("2 h", 2.0), ("4 h", 4.0), ("8 h", 8.0)], action: { _ in meetings.tick() })
+            }
+            divider()
+            rowToggle("Play sound", soundBinding) { MeetingSettings.soundOn = $0 }
+            if meetings.access == .granted, !meetings.calendars.isEmpty {
+                divider()
+                Text("Calendars").font(.system(size: 10)).foregroundStyle(.secondary)
+                ForEach(meetings.calendars, id: \.calendarIdentifier) { cal in
+                    let id = cal.calendarIdentifier
+                    rowToggle(cal.title, Binding(
+                        get: { calendarEnabled(id) },
+                        set: { setCalendar(id, $0) }
+                    )) { setCalendar(id, $0) }
+                }
+            }
+        }
+    }
+
+    private var leadBinding: Binding<Int> {
+        Binding(get: { MeetingSettings.leadMinutes }, set: { MeetingSettings.leadMinutes = $0 })
+    }
+
+    private var showAtStartBinding: Binding<Bool> {
+        Binding(get: { MeetingSettings.showAtStart }, set: { MeetingSettings.showAtStart = $0 })
+    }
+
+    private var maxHoursBinding: Binding<Double> {
+        Binding(get: { MeetingSettings.maxDurationHours }, set: { MeetingSettings.maxDurationHours = $0 })
+    }
+
+    private var soundBinding: Binding<Bool> {
+        Binding(get: { MeetingSettings.soundOn }, set: { MeetingSettings.soundOn = $0 })
+    }
+
+    private func calendarEnabled(_ id: String) -> Bool {
+        let allow = MeetingSettings.calendarAllowlist
+        return allow.isEmpty || allow.contains(id)
+    }
+
+    private func setCalendar(_ id: String, _ on: Bool) {
+        var allow = MeetingSettings.calendarAllowlist
+        let all = Set(meetings.calendars.map(\.calendarIdentifier))
+        if allow.isEmpty { allow = all }
+        if on { allow.insert(id) } else { allow.remove(id) }
+        MeetingSettings.calendarAllowlist = allow.count == all.count ? [] : allow
+        meetingPrefs += 1
+        meetings.tick()
     }
 
     private var shareContent: some View {

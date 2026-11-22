@@ -6,6 +6,8 @@
 <key>CFBundleName</key><string>Brim</string>
 <key>CFBundleShortVersionString</key><string>0.2.0</string>
 <key>CFBundleVersion</key><string>2</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Brim reads your timed calendar meetings to show a short island alert before they start, with a Join button for video links.</string>
+<key>NSCalendarsUsageDescription</key><string>Brim reads your timed calendar meetings to show a short island alert before they start, with a Join button for video links.</string>
 <key>NSRemindersFullAccessUsageDescription</key><string>Brim shows today's and overdue reminders in the notch panel, lets you tick them done, and alerts you when one is due.</string>
 <key>NSRemindersUsageDescription</key><string>Brim shows today's and overdue reminders in the notch panel, lets you tick them done, and alerts you when one is due.</string>
 <key>NSMicrophoneUsageDescription</key><string>Brim listens while you voice type (double-press the Globe key) and turns your speech into text on this Mac.</string>

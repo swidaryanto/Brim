@@ -457,6 +457,7 @@ struct QuotaPanel: View {
     @ObservedObject var player: NowPlaying
     @ObservedObject var todoist: Todoist
     @ObservedObject var reminders: Reminders
+    @ObservedObject var meetings: CalendarWatch
     let refresh: () -> Void
     let quit: () -> Void
     var heightChanged: (CGFloat) -> Void = { _ in }
@@ -520,7 +521,7 @@ struct QuotaPanel: View {
                 .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
                 .padding(.top, -12).padding(.bottom, -4)
                 ScrollView {
-                    PanelSettingsView(model: model, tab: model.settingsTab, store: settings)
+                    PanelSettingsView(model: model, tab: model.settingsTab, store: settings, meetings: meetings)
                 }
                 .scrollIndicators(.hidden)
             } else {
@@ -689,6 +690,10 @@ final class QuotaWindowPanel: NSPanel {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    // --test-meeting must be one flag (hyphen). Quit Brim before relaunching with args.
+    private static let islandTestArgs = ["--test-meeting", "--test-meeting-panel", "--test-charging", "--test-claude-back", "--test-alert", "--test-voice"]
+    private static var launchesIslandTest: Bool { islandTestArgs.contains { CommandLine.arguments.contains($0) } }
+
     private var statusItem: NSStatusItem!
     private let panel = QuotaWindowPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     private var outsideMonitor: Any?
@@ -699,6 +704,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var lyricsWatch: [AnyCancellable] = []
     private let todoist = Todoist()
     private let reminders = Reminders()
+    private let meetings = CalendarWatch()
     private let power = PowerWatch()
     private var musicPausedForVoice = false
     private lazy var voiceTyping: VoiceTyping = {
@@ -727,7 +733,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         island.onDone = { [weak self] task in
             if task.source == .reminders { self?.reminders.complete(task) } else { self?.todoist.complete(task) }
         }
+        island.onJoin = { [weak self] moment in
+            if let url = moment.joinURL { NSWorkspace.shared.open(url) }
+            if moment.meetingPhase == .soon, let key = moment.meetingKey { MeetingSettings.markJoined(key) }
+        }
         island.onTap = { [weak self] moment in
+            if let url = moment.joinURL {
+                NSWorkspace.shared.open(url)
+                if moment.meetingPhase == .soon, let key = moment.meetingKey { MeetingSettings.markJoined(key) }
+                return
+            }
             self?.model.tab = moment.task != nil ? .tasks : .usage
             self?.showPanel()
         }
@@ -765,7 +780,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         settingsStore.delegate = self
-        let host = QuotaHostingView(rootView: QuotaPanel(model: model, settings: settingsStore, player: player, todoist: todoist, reminders: reminders, refresh: { [weak self] in self?.refresh(force: true) }, quit: { NSApp.terminate(nil) },
+        let host = QuotaHostingView(rootView: QuotaPanel(model: model, settings: settingsStore, player: player, todoist: todoist, reminders: reminders, meetings: meetings, refresh: { [weak self] in self?.refresh(force: true) }, quit: { NSApp.terminate(nil) },
                                                        heightChanged: { [weak self] height in
             guard let self, height > 0, abs(height - self.contentHeight) > 0.5 else { return }
             self.contentHeight = height
@@ -828,6 +843,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                                           title: "Low battery", subtitle: "\(percent)% left · plug in soon", seconds: 6, sound: "Funk"))
         }
         power.start()
+        meetings.onSoon = { [weak self] in self?.showMeetingMoment(.meetingSoon($0)) }
+        meetings.onNow = { [weak self] in self?.showMeetingMoment(.meetingNow($0)) }
+        meetings.start()
         voiceTyping.start()
         // For trying the island: open Brim with --test-charging or --test-claude-back.
         if CommandLine.arguments.contains("--test-charging") {
@@ -859,6 +877,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 }
             }
         }
+        if CommandLine.arguments.contains("--test-meeting") || CommandLine.arguments.contains("--test-meeting-panel") {
+            let panelOpen = CommandLine.arguments.contains("--test-meeting-panel")
+            taskLog("meeting test=scheduled panel_open=\(panelOpen)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + (panelOpen ? 2.5 : 1.5)) { [weak self] in
+                if !panelOpen { self?.forceCollapseForTest() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + (panelOpen ? 0 : 0.5)) {
+                    let start = Date().addingTimeInterval(8 * 60)
+                    let c = MeetingCandidate(key: "test", title: "Daily standup", start: start,
+                                             joinURL: URL(string: "https://meet.google.com/abc-defg-hij"))
+                    self?.showMeetingMoment(.meetingSoon(c), test: true)
+                }
+            }
+        }
         Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.checkDueAlerts() }
         setUpOpenAtLogin()
         setUpAlerts()
@@ -867,7 +898,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         loadCachedGrok()
         NotificationCenter.default.addObserver(self, selector: #selector(screenChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         refresh()
-        DispatchQueue.main.async { [weak self] in self?.showPanel() }
+        if !Self.launchesIslandTest {
+            DispatchQueue.main.async { [weak self] in self?.showPanel() }
+        }
         Timer.scheduledTimer(withTimeInterval: 180, repeats: true) { [weak self] _ in self?.refresh() }
     }
     // Open at login uses the system login item for this app. It is turned on
@@ -907,7 +940,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
     @objc private func modulesDidChange() {
         normalizePanelTab()
-        if !BrimFeatures.enabled(.tasks) { island.close() }
+        if !BrimFeatures.enabled(.tasks), !BrimFeatures.enabled(.meetings) { island.close() }
+        else if island.island.moment?.task != nil, !BrimFeatures.enabled(.tasks) { island.close() }
+        else if island.island.moment?.meetingKey != nil, !BrimFeatures.enabled(.meetings) { island.close() }
+        meetings.start()
         updateMenuBar()
         updateCompact()
     }
@@ -1054,6 +1090,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             self.updateCompact()
         }
     }
+
+    // Island test flags: hide the panel without waiting on the open animation.
+    private func forceCollapseForTest() {
+        var instant = Transaction(); instant.disablesAnimations = true
+        withTransaction(instant) { model.expanded = false; model.settingsOpen = false }
+        panel.orderOut(nil)
+        compact.set(shown: false, on: nil)
+    }
     @objc private func screenChanged() { if panel.isVisible { positionPanel() } }
     private func positionPanel() {
         // A hidden menu bar or a crowded notch can leave the status item without
@@ -1120,6 +1164,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         updateMetrics(for: screen)
         compact.set(shown: false, on: nil)
         island.show(moment, on: screen, topInset: model.topInset)
+    }
+
+    // Meetings can show while the usage panel is open (unlike charging). Music can keep playing.
+    private func showMeetingMoment(_ moment: IslandMoment, test: Bool = false) {
+        guard test || BrimFeatures.enabled(.meetings) else {
+            taskLog("meeting show=blocked module_off")
+            return
+        }
+        guard !(island.isShowing && island.island.moment?.task != nil), test || !voiceTyping.active,
+              let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else {
+            taskLog("meeting show=blocked other")
+            return
+        }
+        if test { taskLog("meeting show=test panel=\(panel.isVisible && model.expanded)") }
+        updateMetrics(for: screen)
+        // Hide the music compact chip only while the meeting island is up; playback continues.
+        compact.set(shown: false, on: nil)
+        island.show(moment, on: screen, topInset: model.topInset)
+        if let key = moment.meetingKey, let phase = moment.meetingPhase {
+            MeetingSettings.markFired(key, phase: phase)
+        }
     }
     // Claude's limit used up: count down to when it comes back, then say so.
     // Uses the latest reset among the used-up windows (5 hours or weekly).
