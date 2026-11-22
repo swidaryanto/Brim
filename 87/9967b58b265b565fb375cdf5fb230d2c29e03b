@@ -1,0 +1,22 @@
+Sources/Brim/VoiceIsland.swift
+  s_f37f08adcaa4d5::t_0ff023afcbbabb 291
+  s_f37f08adcaa4d5::t_c54f97f8efe756 169-173,295-298,300-308,311
+Sources/Brim/TouchBar.swift
+  s_f37f08adcaa4d5::t_ec8143ffe53f23 671
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "879967b58b265b565fb375cdf5fb230d2c29e03b",
+  "prompts": {},
+  "sessions": {
+    "s_f37f08adcaa4d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5a05db54-3d13-4254-b13b-64df704b1647",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
