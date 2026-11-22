@@ -166,6 +166,11 @@ final class VoiceTyping {
     private var trustTimer: Timer?
     private var limitWork: DispatchWorkItem?
     private var sendWork: DispatchWorkItem?
+    // For "kirim" as a command: when the last new word (other than
+    // kirim) came in, and whether this kirim had a pause before it.
+    private var lastWordAt = Date(), lastWordCount = 0
+    private var sendArmed: Bool?
+    static let pauseBeforeSend: TimeInterval = 0.5, quietAfterSend: TimeInterval = 1.2
     var willShow: () -> Void = {}
     var didHide: () -> Void = {}
     // Recording starts (true) or stops (false): music pauses meanwhile, so
@@ -283,16 +288,27 @@ final class VoiceTyping {
             taskLog("voice engine=\(engine)")
             listener.onStatus = { [weak self] message in DispatchQueue.main.async { self?.voice.phase = .preparing(message) } }
             listener.onLevel = { [weak self] level in DispatchQueue.main.async { self?.voice.level = level } }
+            lastWordAt = Date(); lastWordCount = 0; sendArmed = nil
             listener.onText = { [weak self] text in
                 guard let self else { return }
                 self.voice.live = text
-                // "kirim" / "send" heard as the latest word: stop after half a
-                // second without new words (no waiting for Apple to finalize).
+                // "kirim" / "send" works as a command, not a word in a sentence:
+                // it counts only after a short pause before it, and sends only
+                // after 1.2 s of quiet after it. Talking on ("kirim ke Budi")
+                // keeps recording.
                 self.sendWork?.cancel()
-                guard Self.endsWithSend(text) else { return }
+                let now = Date()
+                guard Self.endsWithSend(text) else {
+                    let count = text.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).count
+                    if count != self.lastWordCount { self.lastWordCount = count; self.lastWordAt = now }
+                    self.sendArmed = nil
+                    return
+                }
+                if self.sendArmed == nil { self.sendArmed = now.timeIntervalSince(self.lastWordAt) >= Self.pauseBeforeSend }
+                guard self.sendArmed == true else { return }
                 let work = DispatchWorkItem { [weak self] in self?.finish(send: true) }
                 self.sendWork = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.quietAfterSend, execute: work)
             }
             // Show "Listening" as soon as the mic records, before the model is ready.
             listener.onMicLive = { [weak self] in

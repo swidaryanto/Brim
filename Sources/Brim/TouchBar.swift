@@ -668,7 +668,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         }
         bar.delegate = self
         bar.defaultItemIdentifiers = [Self.escID, .fixedSpaceSmall, Self.claudeID, Self.grokID, .flexibleSpace,
-                                      Self.playingID, Self.mediaID, .fixedSpaceSmall, Self.brightnessID, .fixedSpaceSmall, Self.volumeID, .fixedSpaceSmall, Self.handBackID]
+                                      Self.playingID, Self.mediaID, .fixedSpaceSmall, Self.volumeID, .fixedSpaceSmall, Self.brightnessID, .fixedSpaceSmall, Self.handBackID]
     }
     private func applyAppearance() {
         let ink = touchBarInk()
