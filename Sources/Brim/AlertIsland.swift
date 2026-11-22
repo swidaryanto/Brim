@@ -11,6 +11,9 @@ struct IslandMoment: Equatable {
     var title: String
     var subtitle: String
     var task: TodoTask? = nil      // shows Done when set
+    var joinURL: URL? = nil        // shows Join when set
+    var meetingKey: String? = nil
+    var meetingPhase: MeetingPhase? = nil
     var seconds: TimeInterval = 4
     var sound: String? = nil
 }
@@ -24,6 +27,7 @@ struct AlertIslandView: View {
     @ObservedObject var island: AlertIslandModel
     @ObservedObject var model: QuotaModel
     var done: () -> Void
+    var join: () -> Void
     var dismiss: () -> Void
     var show: () -> Void
     static let width: CGFloat = 380, height: CGFloat = 64
@@ -46,10 +50,15 @@ struct AlertIslandView: View {
                     .contentShape(Rectangle()).onTapGesture(perform: show)
                     Spacer(minLength: 8)
                     if moment.task != nil {
-                    Button(action: done) {
-                        Text("Done").font(.system(size: 11, weight: .semibold)).padding(.horizontal, 12).frame(height: 26)
-                            .foregroundStyle(.black).background(Color.white.opacity(0.92), in: Capsule())
-                    }.buttonStyle(.plain)
+                        Button(action: done) {
+                            Text("Done").font(.system(size: 11, weight: .semibold)).padding(.horizontal, 12).frame(height: 26)
+                                .foregroundStyle(.black).background(Color.white.opacity(0.92), in: Capsule())
+                        }.buttonStyle(.plain)
+                    } else if moment.joinURL != nil {
+                        Button(action: join) {
+                            Text("Join").font(.system(size: 11, weight: .semibold)).padding(.horizontal, 12).frame(height: 26)
+                                .foregroundStyle(.black).background(Color.white.opacity(0.92), in: Capsule())
+                        }.buttonStyle(.plain)
                     }
                     Button(action: dismiss) {
                         Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).frame(width: 26, height: 26)
@@ -82,6 +91,7 @@ final class AlertIsland {
     private let panel: IslandPanel
     private var hideWork: DispatchWorkItem?
     var onDone: (TodoTask) -> Void = { _ in }
+    var onJoin: (IslandMoment) -> Void = { _ in }
     var isShowing: Bool { island.moment != nil }
     var onTap: (IslandMoment) -> Void = { _ in }
 
@@ -95,6 +105,10 @@ final class AlertIsland {
         let host = IslandHostingView(rootView: AlertIslandView(island: island, model: model, done: { [weak self] in
             guard let self, let task = self.island.moment?.task else { return }
             self.onDone(task)
+            self.close()
+        }, join: { [weak self] in
+            guard let self, let moment = self.island.moment else { return }
+            self.onJoin(moment)
             self.close()
         }, dismiss: { [weak self] in self?.close() }, show: { [weak self] in
             guard let self, let moment = self.island.moment else { return }

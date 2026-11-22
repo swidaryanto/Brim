@@ -9,7 +9,7 @@ extension Notification.Name {
 // Which Brim areas stay on. All default to on.
 enum BrimFeatures {
     enum Module: String, CaseIterable {
-        case menuBarUsage, music, tasks, systemMoments, volumeBrightness
+        case menuBarUsage, music, tasks, systemMoments, meetings, volumeBrightness
     }
 
     private static let modulePrefix = "module."
@@ -57,6 +57,7 @@ enum BrimFeatures {
         case .music: return "Music"
         case .tasks: return "Tasks & due alerts"
         case .systemMoments: return "Battery, charging & Claude back"
+        case .meetings: return "Calendar meeting alerts"
         case .volumeBrightness: return "Volume & brightness tab"
         }
     }
@@ -67,6 +68,7 @@ enum BrimFeatures {
         case .music: return "Now Playing tab and compact strip"
         case .tasks: return "Tasks tab and due-time alerts"
         case .systemMoments: return "Charging, low battery, Claude countdown"
+        case .meetings: return "Soon and start alerts for timed meetings"
         case .volumeBrightness: return "Replaces the large system HUD"
         }
     }
