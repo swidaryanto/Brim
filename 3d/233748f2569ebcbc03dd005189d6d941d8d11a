@@ -1,0 +1,21 @@
+Sources/Brim/main.swift
+  s_e4b9acd4a4fcb0::t_d8f30acfda84e7 764,766-779,812-817,1061-1064,1199-1200
+Sources/Brim/BrimFeatures.swift
+  s_e4b9acd4a4fcb0::t_7b02f1f5b86c11 7-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3d233748f2569ebcbc03dd005189d6d941d8d11a",
+  "prompts": {},
+  "sessions": {
+    "s_e4b9acd4a4fcb0": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "agent-bbf96af2-43b7-4173-835b-af76656c5253",
+        "model": "unknown"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
