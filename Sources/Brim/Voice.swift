@@ -59,14 +59,16 @@ final class VoiceListener {
         finalText = ""; volatileText = ""
 
         // 1. Microphone on right away.
+        VoiceMic.prepare(engine)
         let node = engine.inputNode
-        let micFormat = node.outputFormat(forBus: 0)
+        let tapFormat = node.outputFormat(forBus: 0)
+        let micFormat = VoiceMic.monoFormat(tapFormat)
         guard micFormat.sampleRate > 0, let converter = AVAudioConverter(from: micFormat, to: format) else {
             throw VoiceError("No microphone found.")
         }
         VoiceDebug.begin(format: micFormat)
-        node.installTap(onBus: 0, bufferSize: 2048, format: micFormat) { [weak self] buffer, _ in
-            guard let self else { return }
+        node.installTap(onBus: 0, bufferSize: 2048, format: tapFormat) { [weak self] raw, _ in
+            guard let self, let buffer = VoiceMic.mono(raw, micFormat) else { return }
             VoiceDebug.write(buffer)
             self.onBuffer?(buffer)
             self.onLevel(Self.level(buffer))
@@ -339,11 +341,22 @@ final class VoiceKeys {
         board.setString(text, forType: .string)
         press(9, flags: .maskCommand)                       // ⌘V
         if thenReturn {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { press(36, flags: []) }   // Return
+            // Return a moment later, once apps like T3 and Orca have taken
+            // the paste in; sent the plain way, which they accept as "send".
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { pressReturn() }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
             board.clearContents()
             if !saved.isEmpty { board.writeObjects(saved) }
+        }
+    }
+    private static func pressReturn() {
+        let source = CGEventSource(stateID: .combinedSessionState)
+        for down in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: source, virtualKey: 36, keyDown: down) else { continue }
+            event.flags = []
+            event.setIntegerValueField(.eventSourceUserData, value: ownEvent)
+            event.post(tap: .cghidEventTap)
         }
     }
     // Presses a key like a hand would: with ⌘, the ⌘ key really goes down
@@ -429,11 +442,14 @@ final class ServerListener: VoiceSource {
                 if result?.isFinal == true || error != nil { self.finish() }
             }
         }
+        VoiceMic.prepare(engine)
         let node = engine.inputNode
-        let format = node.outputFormat(forBus: 0)
+        let tapFormat = node.outputFormat(forBus: 0)
+        let format = VoiceMic.monoFormat(tapFormat)
         guard format.sampleRate > 0 else { throw VoiceError("No microphone found.") }
         VoiceDebug.begin(format: format)
-        node.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in
+        node.installTap(onBus: 0, bufferSize: 2048, format: tapFormat) { [weak self] raw, _ in
+            guard let buffer = VoiceMic.mono(raw, format) else { return }
             VoiceDebug.write(buffer)
             self?.request?.append(buffer)
             self?.onLevel(VoiceListenerWords.level(buffer))
@@ -489,5 +505,42 @@ enum VoiceListenerWords {
         for index in 0..<Int(buffer.frameLength) { sum += data[index] * data[index] }
         let rms = sqrt(sum / Float(buffer.frameLength))
         return min(max((20 * log10(max(rms, 0.000_01)) + 50) / 40, 0), 1)
+    }
+}
+
+// Turns Apple voice processing (Voice Isolation) on or off before recording.
+enum VoiceMic {
+    static func prepare(_ engine: AVAudioEngine) {
+        let node = engine.inputNode
+        let on = VoiceTyping.isolation
+        guard node.isVoiceProcessingEnabled != on else { return }
+        do {
+            try node.setVoiceProcessingEnabled(on)
+            if on {
+                // Keep other audio at normal volume while recording.
+                node.voiceProcessingOtherAudioDuckingConfiguration =
+                    AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
+            }
+            taskLog("voice isolation=\(on) format=\(node.outputFormat(forBus: 0))")
+        } catch {
+            taskLog("voice isolation error=\(error)")
+        }
+    }
+
+    // With voice processing on, the Mac mic reports several channels that all
+    // carry the same cleaned voice; keep channel 0 so everything gets mono.
+    static func monoFormat(_ format: AVAudioFormat) -> AVAudioFormat {
+        guard format.channelCount > 1 else { return format }
+        return AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: 1) ?? format
+    }
+
+    static func mono(_ buffer: AVAudioPCMBuffer, _ format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        guard buffer.format.channelCount > 1 else { return buffer }
+        guard let src = buffer.floatChannelData,
+              let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: buffer.frameLength),
+              let dst = out.floatChannelData else { return nil }
+        out.frameLength = buffer.frameLength
+        dst[0].update(from: src[0], count: Int(buffer.frameLength))
+        return out
     }
 }

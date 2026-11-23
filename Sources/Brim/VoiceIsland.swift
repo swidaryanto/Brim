@@ -183,6 +183,11 @@ final class VoiceTyping {
     // `defaults write id.septian.brim voiceDebug -bool true`: also log the
     // words heard (on this Mac only), to find dropped words. Off by default.
     static var debugWords: Bool { dryRun || UserDefaults.standard.bool(forKey: "voiceDebug") }
+    // Apple voice processing on the mic (noise and echo removal), for noisy rooms.
+    static var isolation: Bool { OfficeNetwork.isolationOn }
+    // `defaults write id.septian.brim voiceBenchmark -bool true`: keep every
+    // recording in ~/Library/Logs/Brim/bench/ with a line in bench.csv.
+    static var benchmark: Bool { UserDefaults.standard.bool(forKey: "voiceBenchmark") }
     static var supported: Bool { if #available(macOS 26.0, *) { return true } else { return false } }
     var enabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
     var active: Bool { voice.phase != .idle }
@@ -356,6 +361,7 @@ final class VoiceTyping {
             try? await Task.sleep(nanoseconds: wanted ? 150_000_000 : 600_000_000)
             var heard = await listener.stop()
             if Self.debugWords { taskLog("voice dry heard=\(heard)") }
+            VoiceDebug.logTake(heard: heard, send: wanted || Self.endsWithSend(heard))
             self.listener = nil
             // Ending with "kirim" / "send" means send, however it was stopped.
             if Self.endsWithSend(heard) { heard = Self.dropSendWord(heard); send = true }
