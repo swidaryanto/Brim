@@ -4,6 +4,8 @@ extension Notification.Name {
     static let brimModulesChanged = Notification.Name("brimModulesChanged")
     static let brimCaptureStealthChanged = Notification.Name("brimCaptureStealthChanged")
     static let brimScreenCaptureChanged = Notification.Name("brimScreenCaptureChanged")
+    /// Posted when a second Brim process starts so the one already running can open the panel.
+    static let brimFocusRequest = Notification.Name("id.septian.brim.focus")
 }
 
 // Which Brim areas stay on. All default to on.

@@ -761,7 +761,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var retryNotBefore: Date?
     private var backoff: TimeInterval = 0
     private var menuBarHiddenForCapture = false
+    private var focusObserver: NSObjectProtocol?
     private static let cacheKey = "lastUsage"
+
+    // A menu bar app: only one process. A second launch (Finder, `open`, or CLI) wakes the first.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        guard let bundleId = Bundle.main.bundleIdentifier else { return }
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
+            .filter { $0.processIdentifier != pid && !$0.isTerminated }
+        guard !others.isEmpty else { return }
+        others.sorted { ($0.launchDate ?? .distantFuture) < ($1.launchDate ?? .distantFuture) }.first?
+            .activate(options: [.activateIgnoringOtherApps])
+        DistributedNotificationCenter.default().post(name: .brimFocusRequest, object: nil)
+        exit(0)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -794,6 +809,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         panel.contentView = host
         CaptureStealth.shared.track(panel)
         CaptureStealth.shared.start()
+        focusObserver = DistributedNotificationCenter.default().addObserver(
+            forName: .brimFocusRequest, object: nil, queue: .main
+        ) { [weak self] _ in
+            NSApp.activate(ignoringOtherApps: true)
+            self?.showPanel()
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(modulesDidChange), name: .brimModulesChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(captureStealthChanged), name: .brimCaptureStealthChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(screenCaptureChanged), name: .brimScreenCaptureChanged, object: nil)
@@ -1037,7 +1058,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         syncOpenAtLogin()
     }
     // The background Whisper server goes away with Brim.
-    func applicationWillTerminate(_ notification: Notification) { WhisperServer.stop() }
+    func applicationWillTerminate(_ notification: Notification) {
+        if let focusObserver { DistributedNotificationCenter.default().removeObserver(focusObserver) }
+        WhisperServer.stop()
+    }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showPanel()
         return false
@@ -1172,6 +1196,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             taskLog("meeting show=blocked module_off")
             return
         }
+        if island.isShowing, island.island.moment?.meetingKey == moment.meetingKey,
+           island.island.moment?.meetingPhase == moment.meetingPhase { return }
         guard !(island.isShowing && island.island.moment?.task != nil), test || !voiceTyping.active,
               let screen = NSScreen.screens.first(where: { $0.safeAreaInsets.top > 0 }) ?? NSScreen.main else {
             taskLog("meeting show=blocked other")
