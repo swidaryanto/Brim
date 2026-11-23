@@ -11,6 +11,8 @@
 <key>NSRemindersFullAccessUsageDescription</key><string>Brim shows today's and overdue reminders in the notch panel, lets you tick them done, and alerts you when one is due.</string>
 <key>NSRemindersUsageDescription</key><string>Brim shows today's and overdue reminders in the notch panel, lets you tick them done, and alerts you when one is due.</string>
 <key>NSMicrophoneUsageDescription</key><string>Brim listens while you voice type (double-press the Globe key) and turns your speech into text on this Mac.</string>
+<key>NSLocationUsageDescription</key><string>Brim reads only the name of your Wi-Fi, to turn on Office mode (voice isolation) on your office Wi-Fi. It never uses where you are.</string>
+<key>NSLocationWhenInUseUsageDescription</key><string>Brim reads only the name of your Wi-Fi, to turn on Office mode (voice isolation) on your office Wi-Fi. It never uses where you are.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>Brim turns your speech into text on this Mac for voice typing.</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>

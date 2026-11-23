@@ -183,6 +183,8 @@ struct PanelSettingsView: View {
     var tab: SettingsTab
     @ObservedObject var store: PanelSettingsStore
     @ObservedObject var meetings: CalendarWatch
+    @AppStorage(OfficeNetwork.modeKey) private var officeMode = "off"
+    @State private var officeTick = 0
     @State private var meetingPrefs = 0
     var compact: Bool { model.islandStyle }
 
@@ -324,10 +326,39 @@ struct PanelSettingsView: View {
                     divider()
                     rowToggle("Clean up & translate with AI", $store.voiceAI) { store.applyVoiceAI($0) }
                     divider()
+                    officeModeRows
+                    divider()
                     enginePicker
                 }
             }
         }
+    }
+
+    // Apple voice isolation: Off, On, or only on the saved office network.
+    @ViewBuilder private var officeModeRows: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Office mode (Apple voice isolation)").font(.system(size: 11)).foregroundStyle(.primary.opacity(0.92))
+            miniSegment(selection: $officeMode, options: [("Off", "off"), ("On", "on"), ("At office", "auto")], action: { _ in })
+        }
+        if officeMode == "auto" {
+            let _ = officeTick
+            divider()
+            HStack(spacing: 8) {
+                Text(officeStatus).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
+                Spacer()
+                Button(OfficeNetwork.saved == nil ? "This is my office Wi-Fi" : "Use this Wi-Fi") {
+                    OfficeNetwork.saveCurrent(); officeTick += 1
+                }
+                .buttonStyle(.plain).font(.system(size: 10, weight: .semibold)).foregroundStyle(.primary.opacity(0.85))
+            }
+            .onReceive(NotificationCenter.default.publisher(for: OfficeNetwork.changed)) { _ in officeTick += 1 }
+        }
+    }
+
+    private var officeStatus: String {
+        if OfficeNetwork.denied { return "Allow Location for Brim in System Settings → Privacy & Security" }
+        guard let office = OfficeNetwork.saved else { return "No office Wi-Fi saved" }
+        return "\(office): " + (OfficeNetwork.atOffice ? "on now" : "off, not connected")
     }
 
     private var moreContent: some View {

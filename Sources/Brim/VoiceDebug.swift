@@ -10,11 +10,38 @@ enum VoiceDebug {
     private static var file: AVAudioFile?
     private static let lock = NSLock()
 
+    static let benchDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Brim/bench")
+    private static var take: URL?
+
     static func begin(format: AVAudioFormat) {
-        guard VoiceTyping.debugWords else { return }
+        let bench = VoiceTyping.benchmark
+        guard VoiceTyping.debugWords || bench else { return }
         lock.lock(); defer { lock.unlock() }
-        try? FileManager.default.removeItem(at: url)
-        file = try? AVAudioFile(forWriting: url, settings: format.settings)
+        var target = url
+        if bench {
+            try? FileManager.default.createDirectory(at: benchDir, withIntermediateDirectories: true)
+            let count = (try? FileManager.default.contentsOfDirectory(atPath: benchDir.path))?.filter { $0.hasSuffix(".caf") }.count ?? 0
+            target = benchDir.appendingPathComponent(String(format: "%02d-%@.caf", count + 1, VoiceTyping.isolation ? "isolation" : "raw"))
+            take = target
+        }
+        try? FileManager.default.removeItem(at: target)
+        file = try? AVAudioFile(forWriting: target, settings: format.settings)
+    }
+
+    // Benchmark: one line per take in bench.csv (file, time, mode, kirim caught, text).
+    static func logTake(heard: String, send: Bool) {
+        lock.lock(); let current = take; take = nil; lock.unlock()
+        guard VoiceTyping.benchmark, let current else { return }
+        let csv = benchDir.appendingPathComponent("bench.csv")
+        if !FileManager.default.fileExists(atPath: csv.path) {
+            try? "file,time,mode,kirim,heard\n".write(to: csv, atomically: true, encoding: .utf8)
+        }
+        let mode = current.lastPathComponent.contains("isolation") ? "isolation" : "raw"
+        let text = heard.replacingOccurrences(of: "\"", with: "'")
+        let line = "\(current.lastPathComponent),\(ISO8601DateFormatter().string(from: Date())),\(mode),\(send),\"\(text)\"\n"
+        if let handle = try? FileHandle(forWritingTo: csv) {
+            handle.seekToEndOfFile(); handle.write(Data(line.utf8)); try? handle.close()
+        }
     }
     static func write(_ buffer: AVAudioPCMBuffer) {
         lock.lock(); defer { lock.unlock() }
