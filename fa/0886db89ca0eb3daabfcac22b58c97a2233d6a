@@ -1,0 +1,22 @@
+Sources/Brim/VoiceIsland.swift
+  s_21f07586fc1771::t_d51462abb8a2d6 448,451-453
+support/bench-score.py
+  s_21f07586fc1771::t_3584115be70501 12-29,36-41,43-49
+  s_21f07586fc1771::t_c42e0c7e807350 85-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fa0886db89ca0eb3daabfcac22b58c97a2233d6a",
+  "prompts": {},
+  "sessions": {
+    "s_21f07586fc1771": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc699c47-879b-42b6-8e2a-d766268ddc30",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
