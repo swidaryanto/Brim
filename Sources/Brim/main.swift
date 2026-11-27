@@ -88,6 +88,40 @@ struct GrokUsage {
                                                        reset: parseClaudeDate(json["nextResetTimestampUtc"] as? String)))
     }
 }
+// Gemini 4 Neon (Antigravity / T3) from Google's cloudcode-pa quota.
+// remainingFraction is share left (1 = full); T3's slug is gemini-4-neon,
+// the quota API currently lists it as gemini-4-hydrogen-sonar.
+struct GeminiUsage {
+    let plan: String
+    let modelId: String
+    let window: QuotaWindow
+    static let neonModelIds = ["gemini-4-neon", "gemini-4-hydrogen-sonar"]
+    static func parse(_ json: [String: Any], now: Date = Date()) -> GeminiUsage? {
+        guard let bucket = pickBucket(json["buckets"] as? [[String: Any]] ?? []),
+              let modelId = bucket["modelId"] as? String, !modelId.isEmpty,
+              let remaining = (bucket["remainingFraction"] as? NSNumber)?.doubleValue, remaining.isFinite else { return nil }
+        let reset = parseClaudeDate(bucket["resetTime"] as? String)
+        // Neon buckets don't name their window; infer from how soon they reset.
+        let seconds: Int
+        if let reset, reset.timeIntervalSince(now) < 8 * 3600 { seconds = 18000 }
+        else { seconds = 604800 }
+        let used = Int(max(0, min(100, ((1 - remaining) * 100).rounded())))
+        return GeminiUsage(plan: (json["brimPlan"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Gemini", modelId: modelId,
+                           window: QuotaWindow(seconds: seconds, used: used, reset: reset))
+    }
+    static func pickBucket(_ buckets: [[String: Any]]) -> [String: Any]? {
+        for id in neonModelIds {
+            if let match = buckets.first(where: {
+                let model = ($0["modelId"] as? String) ?? ""
+                return model == id || model.hasPrefix(id + "-")
+            }) { return match }
+        }
+        if let neon = buckets.first(where: {
+            (($0["modelId"] as? String) ?? "").localizedCaseInsensitiveContains("neon")
+        }) { return neon }
+        return buckets.first(where: { (($0["modelId"] as? String) ?? "").hasPrefix("gemini-4-") })
+    }
+}
 // Grok Bot's share of the weekly limit by source (GetGrokBotUsageBreakdown).
 // The server reports parts per million of the limit, per day and source.
 struct GrokBreakdown {
@@ -286,6 +320,10 @@ final class QuotaModel: ObservableObject {
     @Published var grokError: String?
     @Published var grokBreakdown: GrokBreakdown?
     @Published var grokLoading = false
+    @Published var gemini: GeminiUsage?
+    @Published var geminiUpdated: Date?
+    @Published var geminiError: String?
+    @Published var geminiLoading = false
     // Height of the notch (or menu bar) the panel hangs below.
     @Published var topInset: CGFloat = 32
     @Published var notchWidth: CGFloat = 185
@@ -332,13 +370,18 @@ final class QuotaModel: ObservableObject {
     var headroom: CGFloat { islandStyle ? 0 : (hasNotch ? topInset : 6) }
     // Grok Bot numbers over 30 minutes old are shown faded.
     var grokStale: Bool { grokUpdated.map { Date().timeIntervalSince($0) > 1800 } ?? true }
+    var geminiStale: Bool { geminiUpdated.map { Date().timeIntervalSince($0) > 1800 } ?? true }
+    // Three services need a wider panel so each column stays readable.
+    var usageColumns: Int {
+        1 + (grok != nil || grokError != nil ? 1 : 0) + (gemini != nil || geminiError != nil ? 1 : 0)
+    }
 }
 
 // The panel hangs from the top edge of the screen, centred under the notch,
-// as wide as fits (up to 440pt). The height follows the content.
+// as wide as fits (up to 520pt with three services). The height follows the content.
 // Extra room around the panel lets the opening spring overshoot unclipped.
-func quotaPanelFrame(screenFrame: NSRect, height: CGFloat = 260) -> NSRect {
-    let width = min(440, screenFrame.width - 44) + 24
+func quotaPanelFrame(screenFrame: NSRect, height: CGFloat = 260, maxWidth: CGFloat = 440) -> NSRect {
+    let width = min(maxWidth, screenFrame.width - 44) + 24
     let height = min(max(height, 120) + 16, screenFrame.height - 20)
     return NSRect(x: screenFrame.midX - width / 2, y: screenFrame.maxY - height, width: width, height: height)
 }
@@ -398,6 +441,18 @@ struct GrokMark: View {
         .frame(width: size, height: size)
         .frame(width: 32, height: 20)
         .accessibilityLabel("Grok Bot")
+    }
+}
+
+// Neon column mark: the one-colour Antigravity logo, drawn white.
+struct NeonMark: View {
+    var size: CGFloat = 15
+    var body: some View {
+        Image(nsImage: antigravityImage(size: size, color: false))
+            .renderingMode(.template).foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .frame(width: 18, height: 20)
+            .accessibilityLabel("Antigravity")
     }
 }
 
@@ -560,7 +615,7 @@ struct QuotaPanel: View {
             if model.tab == .music, BrimFeatures.enabled(.music) { MusicPlayerView(player: player) }
             else if model.tab == .tasks, BrimFeatures.enabled(.tasks) { TasksView(todoist: todoist, reminders: reminders) }
             else { Group {
-            Grid(alignment: .topLeading, horizontalSpacing: 28, verticalSpacing: 14) {
+            Grid(alignment: .topLeading, horizontalSpacing: model.usageColumns > 2 ? 16 : 28, verticalSpacing: 14) {
                 GridRow {
                     HStack(spacing: 8) {
                         ClaudeMascot(unit: 1.5)
@@ -573,6 +628,14 @@ struct QuotaPanel: View {
                             GrokMark(size: 15).frame(width: 18)
                             Text("Grok Bot").font(.system(size: 13, weight: .semibold)).lineLimit(1).fixedSize()
                             if let plan = model.grok?.plan { badge(plan) }
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    if model.gemini != nil || model.geminiError != nil {
+                        HStack(spacing: 6) {
+                            NeonMark(size: 14)
+                            Text("Gemini AI").font(.system(size: 13, weight: .semibold)).lineLimit(1).fixedSize()
+                            badge(model.gemini?.plan ?? "Gemini")
                             Spacer(minLength: 0)
                         }
                     }
@@ -598,6 +661,12 @@ struct QuotaPanel: View {
                         Label(error, systemImage: "exclamationmark.circle").font(.system(size: 11)).foregroundStyle(.orange)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    if let gemini = model.gemini {
+                        metric(gemini.window).opacity(model.geminiStale ? 0.5 : 1)
+                    } else if let error = model.geminiError {
+                        Label(error, systemImage: "exclamationmark.circle").font(.system(size: 11)).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
             if model.snapshot != nil, let error = model.error {
@@ -605,6 +674,10 @@ struct QuotaPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if model.grok != nil, let error = model.grokError, model.grokStale {
+                Label(error, systemImage: "exclamationmark.circle").font(.system(size: 11)).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if model.gemini != nil, let error = model.geminiError, model.geminiStale {
                 Label(error, systemImage: "exclamationmark.circle").font(.system(size: 11)).foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -623,8 +696,8 @@ struct QuotaPanel: View {
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(.primary.opacity(0.1), in: Capsule())
     }
-    // Simple rows under the numbers: Claude's other limits and local
-    // activity (this Mac only), then where Grok Bot's week went.
+    // Details table: one row per service (Claude, Grok Bot, Antigravity),
+    // each cell a small label over its value so columns line up.
     private var infoLine: some View {
         var claude: [(String, String)] = (model.snapshot?.groups.first?.windows.dropFirst() ?? []).map { window in
             (window.label, "\(window.remaining)%" + (window.reset == nil ? "" : " · " + resetPhrase(window)))
@@ -639,24 +712,42 @@ struct QuotaPanel: View {
         }
         var grok: [(String, String)] = []
         if let breakdown = model.grokBreakdown, breakdown.total > 0 {
-            grok = [("Grok Bot share", percentText(breakdown.total)), ("You", percentText(breakdown.you)), ("Bot-to-Bot", percentText(breakdown.botToBot))]
+            grok = [("Share", percentText(breakdown.total)), ("You", percentText(breakdown.you)), ("Bot-to-Bot", percentText(breakdown.botToBot))]
         }
-        return VStack(spacing: 0) {
-            ForEach(Array([claude, grok].filter { !$0.isEmpty }.enumerated()), id: \.offset) { index, row in
+        var neon: [(String, String)] = []
+        if let gemini = model.gemini {
+            neon = [("Gemini", "\(gemini.window.remaining)%"), ("Reset", resetPhrase(gemini.window).replacingOccurrences(of: "Resets ", with: ""))]
+        }
+        let rows: [(Int, String, [(String, String)])] = [(0, "Claude", claude), (1, "Grok Bot", grok), (2, "Antigravity", neon)].filter { !$0.2.isEmpty }
+        let columns = rows.map { $0.2.count }.max() ?? 0
+        return Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 if index > 0 { Rectangle().fill(.primary.opacity(0.08)).frame(height: 0.5) }
-                HStack(spacing: 0) {
-                    ForEach(Array(row.enumerated()), id: \.offset) { index, item in
-                        if index > 0 { Spacer(minLength: 10) }
-                        HStack(spacing: 4) {
-                            Text(item.0).font(.system(size: 11, weight: .medium))
-                            Text(item.1).font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
-                        }.lineLimit(1).fixedSize()
+                GridRow {
+                    HStack(spacing: 5) {
+                        Group {
+                            switch row.0 {
+                            case 0: ClaudeMascot(unit: 1)
+                            case 1: GrokMark(size: 11)
+                            default: NeonMark(size: 11)
+                            }
+                        }.frame(width: 18, height: 14)
+                    }.fixedSize().accessibilityLabel(row.1)
+                    ForEach(0..<columns, id: \.self) { column in
+                        if column < row.2.count {
+                            HStack(spacing: 4) {
+                                Text(row.2[column].0).font(.system(size: 11)).foregroundStyle(.secondary)
+                                Text(row.2[column].1).font(.system(size: 11)).monospacedDigit()
+                            }.lineLimit(1).minimumScaleFactor(0.8)
+                        } else {
+                            Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                        }
                     }
                 }.padding(.vertical, 7)
             }
         }.padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-            .padding(.horizontal, -8)
     }
     private func percentText(_ fraction: Double) -> String {
         let value = fraction * 100
@@ -917,6 +1008,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         applyDisplayMode()
         loadCachedUsage()
         loadCachedGrok()
+        loadCachedGemini()
         NotificationCenter.default.addObserver(self, selector: #selector(screenChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         refresh()
         if !Self.launchesIslandTest {
@@ -958,6 +1050,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         setUpAlerts()
         if on, let snapshot = model.snapshot { checkAlerts(snapshot) }
         if on, let grok = model.grok { checkAlerts([grok.window], service: "Grok Bot", prefix: "grok-") }
+        if on, let gemini = model.gemini { checkAlerts([gemini.window], service: "Neon", prefix: "gemini-") }
     }
     @objc private func modulesDidChange() {
         normalizePanelTab()
@@ -1132,7 +1225,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }) ?? NSScreen.main else { return }
         updateMetrics(for: screen)
         // Tall enough for the panel with details, so it never resizes mid-animation.
-        let frame = quotaPanelFrame(screenFrame: screen.frame, height: max(contentHeight, 400))
+        let maxWidth: CGFloat = model.usageColumns > 2 ? 520 : 440
+        let frame = quotaPanelFrame(screenFrame: screen.frame, height: max(contentHeight, 400), maxWidth: maxWidth)
         if panel.frame != frame { panel.setFrame(frame, display: true) }
     }
     private func updateMetrics(for screen: NSScreen) {
@@ -1145,7 +1239,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // from a point and the music tab is a short pill.
         if notch <= 0 { notch = 24 }
         if model.notchWidth != notch { model.notchWidth = notch }
-        let width = min(440, screen.frame.width - 44)
+        let maxWidth: CGFloat = model.usageColumns > 2 ? 520 : 440
+        let width = min(maxWidth, screen.frame.width - 44)
         if model.panelWidth != width { model.panelWidth = width }
     }
     // A task or reminder with a time pops out of the notch when it is due,
@@ -1270,10 +1365,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             labels.append("Grok Bot, \(grok.window.remaining) percent left this week")
             tips.append(model.grokError.flatMap { grokStale ? $0 : nil } ?? "Grok Bot · Weekly: \(grok.window.remaining)% left. \(resetPhrase(grok.window)).")
         }
+        if let gemini = model.gemini {
+            rings.append(MenuRing(remaining: gemini.window.remaining, stale: geminiStale, logo: antigravityImage(size: 12, color: false)))
+            labels.append("Neon, \(gemini.window.remaining) percent left")
+            tips.append(model.geminiError.flatMap { geminiStale ? $0 : nil } ?? "Neon · \(gemini.window.label): \(gemini.window.remaining)% left. \(resetPhrase(gemini.window)).")
+        }
         statusItem.button?.image = menuBarImage(rings: rings)
         if showInTouchBar {
             usageBar.update(claude: model.snapshot?.groups.first?.windows.first, claudeStale: model.stale || claude == nil,
-                            grok: model.grok?.window, grokStale: grokStale)
+                            grok: model.grok?.window, grokStale: grokStale,
+                            gemini: model.gemini?.window, geminiStale: geminiStale)
         }
         statusItem.button?.setAccessibilityLabel(labels.joined(separator: "; "))
         statusItem.button?.toolTip = tips.joined(separator: "\n")
@@ -1315,6 +1416,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private func refresh(force: Bool = false) {
         refreshInsights()
         refreshGrok(force: force)
+        refreshGemini(force: force)
         guard !model.loading else { return }
         // 1. Newer numbers from Claude Code's own copy: free, no request.
         if let local = Self.readClaudeCodeUsage(), local.date > (model.updated ?? .distantPast) {
@@ -1360,7 +1462,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
     // Grok Bot: numbers older than 30 minutes are shown faded.
     private static let grokCacheKey = "lastGrokUsage"
+    private static let geminiCacheKey = "lastGeminiUsage"
     private var grokStale: Bool { model.grokStale }
+    private var geminiStale: Bool { model.geminiStale }
     // Usage numbers only are kept (never the login), so a restart shows them.
     private func applyGrok(json data: Data, breakdown: Data?, date: Date) {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -1445,6 +1549,124 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                   GrokUsage.parse(json) != nil else { throw failure("Could not read Grok Bot usage.") }
             let breakdown = await split
             return .success((data, (breakdown?.1 as? HTTPURLResponse)?.statusCode == 200 ? breakdown?.0 : nil))
+        } catch { return .failure(error) }
+    }
+    // Neon (Gemini 4) shares the Antigravity Google login in Keychain service
+    // `gemini` / account `antigravity`. Only the access token is read.
+    private func applyGemini(json data: Data, date: Date) {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let usage = GeminiUsage.parse(json) else { return }
+        model.gemini = usage
+        model.geminiUpdated = date
+        model.geminiError = nil
+        // Cache only the Neon bucket (usage numbers, never the login).
+        var kept: [String: Any] = [:]
+        if let buckets = json["buckets"] as? [[String: Any]], let bucket = GeminiUsage.pickBucket(buckets) {
+            var row: [String: Any] = [:]
+            for key in ["modelId", "remainingFraction", "resetTime", "tokenType"] {
+                if let value = bucket[key] { row[key] = value }
+            }
+            kept["buckets"] = [row]
+        }
+        if let plan = json["brimPlan"] as? String { kept["brimPlan"] = plan }
+        let cached = (try? JSONSerialization.data(withJSONObject: kept)) ?? data
+        UserDefaults.standard.set(["json": cached, "date": date], forKey: Self.geminiCacheKey)
+        updateMenuBar()
+        checkAlerts([usage.window], service: "Neon", prefix: "gemini-")
+        if panel.isVisible { positionPanel() }
+    }
+    private func loadCachedGemini() {
+        guard let saved = UserDefaults.standard.dictionary(forKey: Self.geminiCacheKey),
+              let data = saved["json"] as? Data, let date = saved["date"] as? Date else { return }
+        applyGemini(json: data, date: date)
+    }
+    private func refreshGemini(force: Bool) {
+        guard !model.geminiLoading else { return }
+        let age = model.geminiUpdated.map { Date().timeIntervalSince($0) } ?? .infinity
+        if age < 300 && !force { return }
+        model.geminiLoading = true
+        Task { @MainActor [weak self] in
+            let result = await Self.fetchGemini()
+            guard let self else { return }
+            self.model.geminiLoading = false
+            switch result {
+            case .success(let data): self.applyGemini(json: data, date: Date())
+            case .failure(let error):
+                self.model.geminiError = error.localizedDescription
+                self.updateMenuBar()
+            }
+        }
+    }
+    private static func readGeminiToken() throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        process.arguments = ["find-generic-password", "-s", "gemini", "-a", "antigravity", "-w"]
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { throw failure("Open Antigravity or T3 with Gemini to sign in.") }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0,
+              let raw = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            throw failure("Open Antigravity or T3 with Gemini to sign in.")
+        }
+        // Antigravity stores go-keyring-base64:<json with token.access_token>.
+        let payload: Data
+        if raw.hasPrefix("go-keyring-base64:"), let decoded = Data(base64Encoded: String(raw.dropFirst("go-keyring-base64:".count))) {
+            payload = decoded
+        } else if let direct = raw.data(using: .utf8) {
+            payload = direct
+        } else {
+            throw failure("Open Antigravity or T3 with Gemini to sign in.")
+        }
+        guard let json = try JSONSerialization.jsonObject(with: payload) as? [String: Any] else {
+            throw failure("Open Antigravity or T3 with Gemini to sign in.")
+        }
+        let token = ((json["token"] as? [String: Any])?["access_token"] as? String)
+            ?? (json["access_token"] as? String)
+        guard let token, !token.isEmpty else { throw failure("Open Antigravity or T3 with Gemini to sign in.") }
+        return token
+    }
+    // Plan from loadCodeAssist: paidTier "Google AI Pro" shows as "Pro";
+    // without a paid tier the badge stays "Gemini".
+    private static func fetchGeminiPlan(token: String) async -> String? {
+        var request = URLRequest(url: URL(string: "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist")!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.httpBody = Data(#"{"metadata":{"ideType":"ANTIGRAVITY","pluginType":"GEMINI"}}"#.utf8)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("antigravity", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let name = (json["paidTier"] as? [String: Any])?["name"] as? String, !name.isEmpty else { return nil }
+        let short = name.replacingOccurrences(of: "Google AI ", with: "")
+        return short.isEmpty ? name : short
+    }
+    private static func fetchGemini() async -> Result<Data, Error> {
+        do {
+            let token = try readGeminiToken()
+            var request = URLRequest(url: URL(string: "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota")!)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 20
+            request.httpBody = Data("{}".utf8)
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            // Without this UA the quota API returns 403 (no valid license).
+            request.setValue("antigravity", forHTTPHeaderField: "User-Agent")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            switch (response as? HTTPURLResponse)?.statusCode {
+            case 200: break
+            case 401, 403: throw failure("Gemini session expired. Open Antigravity or T3 with Gemini to sign in again.")
+            default: throw failure("Could not refresh Neon usage. Try again shortly.")
+            }
+            guard var json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  GeminiUsage.parse(json) != nil else { throw failure("Could not read Neon usage.") }
+            // Plan name rides along in the cached JSON; best effort.
+            if let plan = await fetchGeminiPlan(token: token) { json["brimPlan"] = plan }
+            return .success((try? JSONSerialization.data(withJSONObject: json)) ?? data)
         } catch { return .failure(error) }
     }
     private func refreshInsights() {

@@ -11,7 +11,7 @@
 <p align="center"><img src="docs/menubar.png" alt="Menu bar pills with the Claude mascot and Grok Bot mark" width="460"></p>
 
 - **Menu bar pills:** one per service, shaped like the macOS microphone indicator, filling with the % left. They fade when the numbers are old.
-- **Notch panel:** click a pill and a black panel springs out of the notch (or the top of the screen on Macs without one). It shows Claude's 5-hour % left and Grok Bot's weekly % left with reset times. **Details** adds Claude's other limits, your Claude Code activity, and where Grok Bot's week went.
+- **Notch panel:** click a pill and a black panel springs out of the notch (or the top of the screen on Macs without one). It shows Claude's 5-hour % left, Grok Bot's weekly % left, and Gemini Neon (Antigravity / T3) % left with reset times. **Details** adds Claude's other limits, your Claude Code activity, and where Grok Bot's week went.
 - **Alerts:** a notification at 80% and 95% used, once per reset period.
 - **Claude countdown:** when a Claude limit is used up, a small tab counts down to the reset ("Claude back in 12m"), then pops "Claude is back".
 
@@ -61,6 +61,7 @@
 - macOS 14 or newer, and Apple Command Line Tools or Xcode. Tested on Apple Silicon.
 - **Claude:** Claude Code signed in with a Claude subscription (Pro, Max, Team or Enterprise).
 - **Grok Bot:** the Grok Bot app signed in. Either service works on its own.
+- **Neon (Gemini):** Antigravity or T3 signed in with Google (Keychain item `gemini` / `antigravity`). Optional; hides when missing.
 - **Voice typing:** macOS 26 or newer. For Whisper, `cmake` (`brew install cmake`); the installer builds whisper.cpp and downloads its small model (about 470 MB) once. Without it, Brim uses Apple's speech recognition.
 - **Touch Bar mode:** a MacBook Pro with a Touch Bar.
 
@@ -89,7 +90,7 @@ The gear button in the panel:
 - **Disconnect Todoist** (when connected).
 - **Style:** Notch or Island.
 - **Show usage in:** Menu bar, Touch Bar, or Touch Bar simple.
-- **Open Claude usage**, **Open Grok Bot billing**, **Quit Brim**.
+- **Open Claude usage**, **Open Grok Bot billing**, **Open Gemini / Antigravity**, **Quit Brim**.
 
 To connect **Todoist**, open the ✓ tab, click **Open Todoist settings**, copy your API token there, and click **Paste token**. To show **Reminders**, click **Show Reminders** in the same tab.
 
@@ -111,11 +112,12 @@ For voice typing, turn off Apple's own Dictation shortcut (System Settings → K
 |---|---|---|
 | Your Claude Code login | `api.anthropic.com` (usage only) | When Claude Code's own saved numbers are over 5 minutes old |
 | Your Cursor login | `api2.cursor.sh` (usage only) | Grok Bot usage, at most every 5 minutes |
+| Your Antigravity Google login | `daily-cloudcode-pa.googleapis.com` (usage only) | Neon / Gemini quota, at most every 5 minutes |
 | Your Todoist token | `api.todoist.com` | Only if you connect Todoist |
 | Song title, artist and length | `lrclib.net` | Once per song, if lyrics are on |
 | Your voice | Apple's servers | Only with **Speech: Apple server** |
 
-Voice is processed on your Mac by default: Apple's on-device recognizer for live words and Whisper for the final text. Reminders stay on your Mac (and your own iCloud). Brim never refreshes, stores, logs or sends the Claude or Cursor logins anywhere else. The Todoist token is kept in your login Keychain. No analytics.
+Voice is processed on your Mac by default: Apple's on-device recognizer for live words and Whisper for the final text. Reminders stay on your Mac (and your own iCloud). Brim never refreshes, stores, logs or sends the Claude, Cursor or Antigravity logins anywhere else. The Todoist token is kept in your login Keychain. No analytics.
 
 ## How it gets your usage
 
@@ -128,11 +130,15 @@ Voice is processed on your Mac by default: Apple's on-device recognizer for live
 
 Grok Bot shares the Cursor login saved in the Keychain item `cursor-access-token`. Brim reads it through `/usr/bin/security` and calls Cursor's dashboard service at `api2.cursor.sh` (`GetSandUsageStatus` for the weekly %, `GetGrokBotUsageBreakdown` for the split by source), the same calls the Grok Bot app makes for its Usage page.
 
-If a session expires, Brim shows the last numbers faded and asks you to open Claude Code or Grok Bot. Only the usage numbers are cached.
+**Neon (Gemini)**
+
+Neon uses the Antigravity Google login in Keychain service `gemini`, account `antigravity`. Brim reads it through `/usr/bin/security` and calls `daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota` (with `User-Agent: antigravity`). T3's model slug is `gemini-4-neon`; the quota API currently reports it as `gemini-4-hydrogen-sonar`.
+
+If a session expires, Brim shows the last numbers faded and asks you to open Claude Code, Grok Bot, or Antigravity / T3 with Gemini. Only the usage numbers are cached.
 
 ## Limitations
 
-Brim is an unofficial tool, not affiliated with Anthropic, xAI, Anysphere, Todoist or LRCLIB. The usage endpoints are undocumented and may change or rate-limit. Brim shows plan usage percentages, not costs.
+Brim is an unofficial tool, not affiliated with Anthropic, xAI, Anysphere, Google, Todoist or LRCLIB. The usage endpoints are undocumented and may change or rate-limit. Brim shows plan usage percentages, not costs.
 
 Some features use private macOS frameworks (DFRFoundation and DisplayServices for the Touch Bar; MediaRemote, through a small helper run by `/usr/bin/perl`, for Now Playing), as Pock and MTMR do. They work on current macOS but may break after an update.
 

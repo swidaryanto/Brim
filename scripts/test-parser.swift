@@ -69,6 +69,23 @@ assert(outline[60].x > 30 && outline[120].y > 15, "clockwise: right end, then bo
 assert(alertText(used(82, seconds: 604800), service: "Grok Bot", now: now).title == "Grok Bot weekly limit: 82% used")
 print("Passed: Grok Bot usage parse, two rings side by side")
 
+// Gemini Neon (Antigravity) remainingFraction → % left; hydrogen-sonar is Neon's quota id.
+let neonNow = ISO8601DateFormatter().date(from: "2026-11-27T01:20:00Z")!
+let neonReset = "2026-11-27T06:20:00Z"
+let neon = GeminiUsage.parse(["buckets": [
+    ["modelId": "gemini-2.5-flash", "remainingFraction": 0.4, "resetTime": neonReset],
+    ["modelId": "gemini-4-hydrogen-sonar", "remainingFraction": 0.73, "resetTime": neonReset],
+]], now: neonNow)!
+assert(neon.modelId == "gemini-4-hydrogen-sonar" && neon.plan == "Gemini")
+assert(neon.window.remaining == 73 && neon.window.used == 27 && neon.window.seconds == 18000, "\(neon.window)")
+assert(GeminiUsage.parse(["buckets": [["modelId": "gemini-4-neon-high", "remainingFraction": 1.0, "resetTime": "2026-12-01T00:00:00Z"]]], now: neonNow)!.window.seconds == 604800)
+assert(GeminiUsage.pickBucket([["modelId": "claude-opus-5-5-high"], ["modelId": "gemini-4-neon"]])?["modelId"] as? String == "gemini-4-neon")
+assert(GeminiUsage.parse(["buckets": []]) == nil)
+let three = menuBarImage(rings: [MenuRing(remaining: 84, stale: false), MenuRing(remaining: 99, stale: false), MenuRing(remaining: 73, stale: false)])
+assert(three.isTemplate && three.size.height == 22 && three.size.width > two.size.width, "\(three.size)")
+assert(alertText(used(82, seconds: 18000), service: "Neon", now: now).title == "Neon 5-hour limit: 82% used")
+print("Passed: Gemini Neon usage parse, three rings side by side")
+
 let split = GrokBreakdown.parse(["weeklyLimitPpm": ["periodStartMs": "1794459187892", "bySource": [
     ["dayMs": "1794441600000", "source": "GROK_BOT_USAGE_SOURCE_USER", "ppm": 115356],
     ["dayMs": "1794441600000", "source": "GROK_BOT_USAGE_SOURCE_AUTOMATION", "ppm": 3952],

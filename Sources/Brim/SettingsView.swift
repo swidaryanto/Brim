@@ -366,6 +366,8 @@ struct PanelSettingsView: View {
             linkRow("Open Claude usage", url: "https://claude.ai/settings/usage")
             divider()
             linkRow("Open Grok Bot billing", url: "https://cursor.com/v2/billing?host=desktop")
+            divider()
+            linkRow("Open Gemini / Antigravity", url: "https://antigravity.google/")
             if store.todoistConnected {
                 divider()
                 Button(action: { store.delegate?.disconnectTodoist(); store.todoistConnected = false }) {
