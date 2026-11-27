@@ -445,11 +445,12 @@ final class VoiceTyping {
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let match = regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).last,
               let range = Range(match.range, in: text) else { return nil }
-        return String(text[..<range.lowerBound])
+        return dropSendWord(String(text[..<range.lowerBound]))
     }
     static func dropSendWord(_ text: String) -> String {
-        // "kirim" / "send" at the end, with any punctuation or symbols around it.
-        guard let range = text.range(of: #"(?i)[^\p{L}\p{N}]*\b(kirim|send)\b[^\p{L}\p{N}]*$"#, options: .regularExpression) else { return text }
+        // "kirim" / "send" at the end (said or heard more than once too), with
+        // any punctuation or symbols around it.
+        guard let range = text.range(of: #"(?i)(?:[^\p{L}\p{N}]*\b(?:kirim|send)\b)+[^\p{L}\p{N}]*$"#, options: .regularExpression) else { return text }
         return String(text[..<range.lowerBound])
     }
 }
