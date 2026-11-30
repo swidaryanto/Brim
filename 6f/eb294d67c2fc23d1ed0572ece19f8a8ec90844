@@ -1,0 +1,45 @@
+Sources/Brim/main.swift
+  s_947ed926c94c96::t_8ac66a2768f332 1598-1603
+  s_947ed926c94c96::t_673dd7a67cb994 1714-1718,1720-1722
+  s_947ed926c94c96::t_6f5698cab943ef 742,746,758,766,769,775,798,1055,1648-1660,1686-1713,1719,1723-1759,1780,1789-1796
+  s_947ed926c94c96::t_38f9ab40c0fff0 739-741
+  s_947ed926c94c96::t_07bfa238821f08 743
+  s_947ed926c94c96::t_1d4c6d09131510 745
+  s_947ed926c94c96::t_00b4119de00cd3 747-749
+  s_947ed926c94c96::t_8c96658ad27653 759-761,763-765
+  s_947ed926c94c96::t_3ca5e644e3f6eb 767-768
+  s_947ed926c94c96::t_431628a5ea0688 770-774
+  s_947ed926c94c96::t_d82044cb488299 776-778
+  s_947ed926c94c96::t_e7e7c099ad6254 799-801
+  s_947ed926c94c96::t_5dab34073fd999 1053-1054
+  s_34d2f935f84741::t_e6fd69518c9760 284-299,397,399,634-643,645-654,656,658-678,703-738,750-756,762,779-795,1271,1285
+README.md
+  s_947ed926c94c96::t_162231df638aad 120
+  s_947ed926c94c96::t_abaeef43d6ed82 135,137
+Sources/Brim/NowPlayingViews.swift
+  s_34d2f935f84741::t_89ec963ae31292 20,38-39,44,55,65,70-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6feb294d67c2fc23d1ed0572ece19f8a8ec90844",
+  "prompts": {},
+  "sessions": {
+    "s_34d2f935f84741": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e38acfc0-96f3-4ffa-b245-d010fb5a2ecc",
+        "model": "unknown"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    },
+    "s_947ed926c94c96": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "agent-f2a695ed-cfe8-42ea-a596-56583e7a6bff",
+        "model": "unknown"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
