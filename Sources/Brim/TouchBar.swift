@@ -86,6 +86,47 @@ func grokMarkImage(size: CGFloat) -> NSImage {
     image.isTemplate = true
     return image
 }
+// One-colour Gemini Neon sparkle for the menu bar and Touch Bar.
+func neonMarkImage(size: CGFloat) -> NSImage {
+    let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
+        guard let context = NSGraphicsContext.current?.cgContext else { return false }
+        let mid = CGPoint(x: size / 2, y: size / 2)
+        let outer = size / 2, inner = outer * 0.32
+        let path = CGMutablePath()
+        for i in 0..<8 {
+            let angle = Double(i) * .pi / 4 - .pi / 2
+            let radius = i.isMultiple(of: 2) ? outer : inner
+            let point = CGPoint(x: mid.x + CGFloat(cos(angle)) * radius,
+                                y: mid.y + CGFloat(sin(angle)) * radius)
+            if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+        }
+        path.closeSubpath()
+        context.setFillColor(NSColor.black.cgColor)
+        context.addPath(path)
+        context.fillPath()
+        return true
+    }
+    image.isTemplate = true
+    return image
+}
+// Antigravity logo from Resources (SVG). color: full-colour for the Touch
+// Bar; otherwise a one-colour template. Falls back to the Neon sparkle.
+func antigravityImage(size: CGFloat, color: Bool) -> NSImage {
+    let name = color ? "antigravity-color" : "antigravity-mono"
+    let bases = [Bundle.main.resourceURL, Bundle.main.bundleURL].compactMap { $0 }.flatMap { root in
+        ["Brim_Brim.bundle/Contents/Resources/Resources", "Brim_Brim.bundle/Resources"].map { root.appendingPathComponent($0) }
+    }
+    guard let source = bases.lazy.compactMap({ NSImage(contentsOf: $0.appendingPathComponent(name + ".svg")) }).first else {
+        return neonMarkImage(size: size)
+    }
+    // The logo fills about 76% of its 180pt canvas; trim that margin.
+    let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { rect in
+        source.draw(in: rect.insetBy(dx: -size * 0.12, dy: -size * 0.12))
+        return true
+    }
+    image.isTemplate = !color
+    return image
+}
 // Two slanted eyes, as in the Grok Bot mark. Positions are fractions of the
 // mark's size: centre x, centre y, length, width (y down).
 let grokEyes: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [(0.55, 0.335, 0.27, 0.115), (0.775, 0.225, 0.27, 0.115)]
@@ -619,15 +660,17 @@ final class PlayPauseView: NSView {
 
 final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     private static func id(_ name: String) -> NSTouchBarItem.Identifier { .init("id.septian.brim.\(name)") }
-    private static let trayID = id("tray"), escID = id("esc"), claudeID = id("claude"), grokID = id("grok")
+    private static let trayID = id("tray"), escID = id("esc"), claudeID = id("claude"), grokID = id("grok"), neonID = id("neon")
     private static let playingID = id("playing"), mediaID = id("media"), brightnessID = id("brightness"), volumeID = id("volume")
     private static let handBackID = id("handback")
     private static let claudeOrange = NSColor(red: 0xCB / 255, green: 0x7B / 255, blue: 0x5D / 255, alpha: 1)
+    private static let neonBlue = NSColor(red: 0x4A / 255, green: 0x86 / 255, blue: 0xE8 / 255, alpha: 1)
     private let open: () -> Void
     private let bar = NSTouchBar()
     private var tray: NSCustomTouchBarItem?
     private let claudeButton = UsageTouchBar.plainButton()
     private let grokButton = UsageTouchBar.plainButton()
+    private let neonButton = UsageTouchBar.plainButton()
     private let playingLabel = NSTextField(labelWithString: "")
     private let brightness = LevelControl(label: "Brightness", title: "Display") { _ in "sun.max.fill" }
     private let volume = LevelControl(label: "Volume", title: "Volume") { level in
@@ -639,12 +682,12 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     private var appearanceObservation: NSKeyValueObservation?
     private(set) var isShown = false
     private var minimized = false
-    private var last: (claude: QuotaWindow?, claudeStale: Bool, grok: QuotaWindow?, grokStale: Bool) = (nil, true, nil, true)
+    private var last: (claude: QuotaWindow?, claudeStale: Bool, grok: QuotaWindow?, grokStale: Bool, gemini: QuotaWindow?, geminiStale: Bool) = (nil, true, nil, true, nil, true)
 
     init(open: @escaping () -> Void) {
         self.open = open
         super.init()
-        for button in [claudeButton, grokButton] {
+        for button in [claudeButton, grokButton, neonButton] {
             button.target = self
             button.action = #selector(openPanel)
         }
@@ -667,7 +710,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
             DispatchQueue.main.async { self?.applyAppearance() }
         }
         bar.delegate = self
-        bar.defaultItemIdentifiers = [Self.escID, .fixedSpaceSmall, Self.claudeID, Self.grokID, .flexibleSpace,
+        bar.defaultItemIdentifiers = [Self.escID, .fixedSpaceSmall, Self.claudeID, Self.grokID, Self.neonID, .flexibleSpace,
                                       Self.playingID, Self.mediaID, .fixedSpaceSmall, Self.volumeID, .fixedSpaceSmall, Self.brightnessID, .fixedSpaceSmall, Self.handBackID]
     }
     private func applyAppearance() {
@@ -685,11 +728,12 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         button.imageScaling = .scaleNone
         return button
     }
-    // Claude's 5-hour window and Grok Bot's week; a nil Grok Bot hides its chip.
+    // Claude, Grok Bot and Neon; a nil service hides its chip.
     // Simple style: logo and gauge only, no % or reset time.
     var simple = false { didSet { if simple != oldValue { redrawChips() } } }
-    func update(claude: QuotaWindow?, claudeStale: Bool, grok: QuotaWindow?, grokStale: Bool) {
-        last = (claude, claudeStale, grok, grokStale)
+    func update(claude: QuotaWindow?, claudeStale: Bool, grok: QuotaWindow?, grokStale: Bool,
+                gemini: QuotaWindow? = nil, geminiStale: Bool = true) {
+        last = (claude, claudeStale, grok, grokStale, gemini, geminiStale)
         redrawChips()
     }
     private func redrawChips() {
@@ -702,6 +746,11 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
             ? compactChipImage(logo: grokAppIconImage(size: 21), window: last.grok, stale: last.grokStale)
             : usageChipImage(logo: grokAppIconImage(size: 20), window: last.grok, accent: touchBarInk(), stale: last.grokStale)
         grokButton.setAccessibilityLabel(last.grok.map { "Grok Bot, \($0.remaining) percent left this week" } ?? "Grok Bot usage")
+        neonButton.isHidden = last.gemini == nil
+        neonButton.image = simple
+            ? compactChipImage(logo: antigravityImage(size: 15, color: true), window: last.gemini, stale: last.geminiStale)
+            : usageChipImage(logo: antigravityImage(size: 14, color: true), window: last.gemini, accent: Self.neonBlue, stale: last.geminiStale)
+        neonButton.setAccessibilityLabel(last.gemini.map { "Neon, \($0.remaining) percent left" } ?? "Neon usage")
     }
     // Meters and what is playing, every 5 seconds while shown.
     private func tick() {
@@ -779,6 +828,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
             item.view = button
         case Self.claudeID: item.view = claudeButton
         case Self.grokID: item.view = grokButton
+        case Self.neonID: item.view = neonButton
         case Self.playingID: item.view = playingLabel
         case Self.mediaID:
             item.view = playPause

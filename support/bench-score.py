@@ -9,21 +9,44 @@ matched to sentences in order, per mode: 1st raw take = sentence 1, etc.
 """
 import csv, os, re, subprocess, sys, tempfile
 
-SENTENCES = [
-    "Tolong cek PR di Jira, terus merge ke main kalau sudah aman. Kirim.",
-    "Besok jam sepuluh ada meeting review design di Google Calendar, jangan lupa. Kirim.",
-    "Padding button di layout ini terlalu besar, kecilkan jadi delapan. Kirim.",
-    "Saya lagi di kantor, agak ramai, nanti saya telepon balik setelah makan siang. Kirim.",
-    "Buka Figma, ambil token warna, lalu deploy versi baru ke Touch Bar. Kirim.",
-]
+ROUNDS = {
+    "1": [
+        "Tolong cek PR di Jira, terus merge ke main kalau sudah aman. Kirim.",
+        "Besok jam sepuluh ada meeting review design di Google Calendar, jangan lupa. Kirim.",
+        "Padding button di layout ini terlalu besar, kecilkan jadi delapan. Kirim.",
+        "Saya lagi di kantor, agak ramai, nanti saya telepon balik setelah makan siang. Kirim.",
+        "Buka Figma, ambil token warna, lalu deploy versi baru ke Touch Bar. Kirim.",
+    ],
+    "2": [
+        "Coba cek kenapa build Brim gagal, terus kasih tahu error-nya. Kirim.",
+        "Tolong review PR nomor empat, fokus ke bagian voice isolation. Kirim.",
+        "Jadwalkan meeting sama tim design hari Kamis jam dua siang. Kirim.",
+        "Ganti warna button jadi abu-abu, terus padding-nya dua belas. Kirim.",
+        "Aku mau pulang jam lima, tolong ingatkan beli kopi di jalan. Kirim.",
+    ],
+}
+# BRIM_ROUND=2 scores round 2 sentences (default round 1).
+SENTENCES = ROUNDS[os.environ.get("BRIM_ROUND", "1")]
 BENCH = os.environ.get("BRIM_BENCH") or os.path.expanduser("~/Library/Logs/Brim/bench")
 MODEL = os.path.expanduser("~/Library/Application Support/Brim/ggml-small.bin")
 APPS = ["/Applications/Brim.app", os.path.expanduser("~/Applications/Brim.app")]
 WHISPER = next((a + "/Contents/Resources/whisper-cli" for a in APPS if os.path.exists(a + "/Contents/Resources/whisper-cli")), None)
 
 
+# Number words count the same as digits ("delapan" = "8").
+NUMBERS = {"nol": "0", "satu": "1", "dua": "2", "tiga": "3", "empat": "4", "lima": "5", "enam": "6",
+           "tujuh": "7", "delapan": "8", "sembilan": "9", "sepuluh": "10", "sebelas": "11"}
+TEENS = {"dua": "12", "tiga": "13", "empat": "14", "lima": "15", "enam": "16", "tujuh": "17", "delapan": "18", "sembilan": "19"}
+
+
 def words(text):
-    return re.findall(r"\w+", text.lower())
+    raw = re.findall(r"\w+", text.lower())
+    out, i = [], 0
+    while i < len(raw):
+        if i + 1 < len(raw) and raw[i + 1] == "belas" and raw[i] in TEENS:
+            out.append(TEENS[raw[i]]); i += 2; continue
+        out.append(NUMBERS.get(raw[i], raw[i])); i += 1
+    return out
 
 
 def accuracy(ref, hyp):
@@ -59,6 +82,11 @@ def main():
     for row in rows:
         mode = row["mode"]
         n = seen.get(mode, 0); seen[mode] = n + 1
+        # Optional "sentence" column (1-5) overrides the order, e.g. after a warm-up take.
+        if row.get("sentence"):
+            if row["sentence"] == "skip":
+                continue
+            n = int(row["sentence"]) - 1
         ref = SENTENCES[n % len(SENTENCES)]
         caf = os.path.join(BENCH, row["file"])
         wtext = whisper(caf) if os.path.exists(caf) else ""
