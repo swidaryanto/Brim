@@ -117,7 +117,7 @@ For voice typing, turn off Apple's own Dictation shortcut (System Settings → K
 | Song title, artist and length | `lrclib.net` | Once per song, if lyrics are on |
 | Your voice | Apple's servers | Only with **Speech: Apple server** |
 
-Voice is processed on your Mac by default: Apple's on-device recognizer for live words and Whisper for the final text. Reminders stay on your Mac (and your own iCloud). Brim never refreshes, stores, logs or sends the Claude, Cursor or Antigravity logins anywhere else. The Todoist token is kept in your login Keychain. No analytics.
+Voice is processed on your Mac by default: Apple's on-device recognizer for live words and Whisper for the final text. Reminders stay on your Mac (and your own iCloud). Brim never stores, logs or sends the Claude or Cursor logins anywhere else. For Neon, Google access tokens expire about every hour; Brim refreshes them with Antigravity's OAuth client and updates only the access token in the existing Keychain item (the refresh token stays put). The Todoist token is kept in your login Keychain. No analytics.
 
 ## How it gets your usage
 
@@ -132,9 +132,9 @@ Grok Bot shares the Cursor login saved in the Keychain item `cursor-access-token
 
 **Neon (Gemini)**
 
-Neon uses the Antigravity Google login in Keychain service `gemini`, account `antigravity`. Brim reads it through `/usr/bin/security` and calls `daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota` (with `User-Agent: antigravity`). T3's model slug is `gemini-4-neon`; the quota API currently reports it as `gemini-4-hydrogen-sonar`.
+Neon uses the Antigravity Google login in Keychain service `gemini`, account `antigravity`. Brim reads it through `/usr/bin/security` and calls `daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota` (with `User-Agent: antigravity`). When the access token is expired, Brim refreshes it at `oauth2.googleapis.com/token` and writes the new access token back to that Keychain item. T3's model slug is `gemini-4-neon`; the quota API currently reports it as `gemini-4-hydrogen-sonar`.
 
-If a session expires, Brim shows the last numbers faded and asks you to open Claude Code, Grok Bot, or Antigravity / T3 with Gemini. Only the usage numbers are cached.
+If the refresh token itself is revoked, Brim shows the last numbers faded and asks you to open Antigravity or T3 with Gemini again. Only the usage numbers are cached.
 
 ## Limitations
 

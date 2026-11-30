@@ -14,11 +14,10 @@ struct PanelTabs: View {
     private let spring = Animation.spring(response: 0.35, dampingFraction: 0.86)
     var body: some View {
         let inset: CGFloat = compact ? 2 : 3
-        let radius: CGFloat = compact ? 7 : 8
         return HStack(spacing: 0) {
             HStack(spacing: compact ? 1 : 2) {
                 if compact {
-                    iconSegment(.usage, symbol: "gauge.with.dots.needle.50percent", help: "Usage")
+                    iconSegment(.usage, symbol: "sparkles", help: "AI Usage")
                     if showMusic {
                         iconSegment(.music, symbol: "music.note", help: "Now Playing", dot: musicPlaying ? .green : nil)
                     }
@@ -36,14 +35,13 @@ struct PanelTabs: View {
                 }
             }
             .padding(inset)
-            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+            .background(Color.white.opacity(0.08), in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
             Spacer(minLength: 0)
         }
     }
     private func labelSegment(_ value: PanelTab, title: String, help: String, dot: Color? = nil) -> some View {
-        segmentButton(value, help: help, innerRadius: 6) {
+        segmentButton(value, help: help) {
             HStack(spacing: 5) {
                 Text(title).font(.system(size: 11, weight: selection == value ? .semibold : .medium))
                 if let dot, selection != value {
@@ -54,7 +52,7 @@ struct PanelTabs: View {
         }
     }
     private func iconSegment(_ value: PanelTab, symbol: String, help: String, dot: Color? = nil) -> some View {
-        segmentButton(value, help: help, innerRadius: 5) {
+        segmentButton(value, help: help) {
             Image(systemName: symbol).font(.system(size: 9, weight: .semibold))
                 .frame(width: 30, height: 18)
                 .overlay(alignment: .topTrailing) {
@@ -64,14 +62,13 @@ struct PanelTabs: View {
                 }
         }
     }
-    private func segmentButton<Label: View>(_ value: PanelTab, help: String, innerRadius: CGFloat, @ViewBuilder label: () -> Label) -> some View {
+    private func segmentButton<Label: View>(_ value: PanelTab, help: String, @ViewBuilder label: () -> Label) -> some View {
         let selected = selection == value
         return Button(action: { withAnimation(spring) { selection = value } }) {
             label()
                 .foregroundStyle(selected ? Color.black : Color.white.opacity(0.88))
-                .background(selected ? Color.white.opacity(0.92) : Color.clear,
-                            in: RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: innerRadius, style: .continuous))
+                .background(selected ? Color.white.opacity(0.92) : Color.clear, in: Capsule())
+                .contentShape(Capsule())
         }.buttonStyle(.plain).help(help)
     }
 }

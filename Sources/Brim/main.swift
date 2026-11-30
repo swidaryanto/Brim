@@ -281,6 +281,22 @@ func resetPhrase(_ window: QuotaWindow, now: Date = Date()) -> String {
     return "Resets \(date.formatted(.dateTime.month(.abbreviated).day())) \(time)"
 }
 
+// Compact reset label for the narrow row layout: "15.20", "Thu 11.53", or "Full".
+func compactReset(_ window: QuotaWindow, now: Date = Date()) -> String {
+    guard let date = window.reset else { return window.remaining >= 100 ? "Full" : "—" }
+    let time = date.formatted(date: .omitted, time: .shortened)
+    if Calendar.current.isDate(date, inSameDayAs: now) { return time }
+    if date.timeIntervalSince(now) < 6 * 86400 { return "\(date.formatted(.dateTime.weekday(.abbreviated))) \(time)" }
+    return date.formatted(.dateTime.month(.abbreviated).day())
+}
+
+// Short window badge: "5h", "Wk", or compact fallback.
+func compactWindowTag(_ window: QuotaWindow) -> String {
+    if window.seconds == 18000 || window.label.lowercased().hasPrefix("5 hour") { return "5h" }
+    if window.seconds == 604800 || window.label.lowercased().hasPrefix("week") { return "Wk" }
+    return window.label
+}
+
 // Usage alerts: a notification when a window reaches 80% and 95% used,
 // once per reset period. A jump past both sends only the higher one.
 let alertThresholds = [80, 95]
@@ -378,9 +394,9 @@ final class QuotaModel: ObservableObject {
 }
 
 // The panel hangs from the top edge of the screen, centred under the notch,
-// as wide as fits (up to 520pt with three services). The height follows the content.
+// at a compact fixed width regardless of how many agents are shown.
 // Extra room around the panel lets the opening spring overshoot unclipped.
-func quotaPanelFrame(screenFrame: NSRect, height: CGFloat = 260, maxWidth: CGFloat = 440) -> NSRect {
+func quotaPanelFrame(screenFrame: NSRect, height: CGFloat = 260, maxWidth: CGFloat = 400) -> NSRect {
     let width = min(maxWidth, screenFrame.width - 44) + 24
     let height = min(max(height, 120) + 16, screenFrame.height - 20)
     return NSRect(x: screenFrame.midX - width / 2, y: screenFrame.maxY - height, width: width, height: height)
@@ -615,58 +631,51 @@ struct QuotaPanel: View {
             if model.tab == .music, BrimFeatures.enabled(.music) { MusicPlayerView(player: player) }
             else if model.tab == .tasks, BrimFeatures.enabled(.tasks) { TasksView(todoist: todoist, reminders: reminders) }
             else { Group {
-            Grid(alignment: .topLeading, horizontalSpacing: model.usageColumns > 2 ? 16 : 28, verticalSpacing: 14) {
-                GridRow {
+            VStack(spacing: 9) {
+                if let windows = model.snapshot?.groups.first?.windows, !windows.isEmpty {
+                    usageRow(
+                        name: "Claude",
+                        plan: model.snapshot?.plan,
+                        window: windows[0],
+                        barColor: ClaudeMascot.orange,
+                        stale: model.stale
+                    ) { ClaudeMascot(unit: 1.05) }
+                } else {
                     HStack(spacing: 8) {
-                        ClaudeMascot(unit: 1.5)
-                        Text("Claude").font(.system(size: 13, weight: .semibold))
-                        badge(model.snapshot?.plan ?? "Account")
-                        Spacer(minLength: 0)
-                    }
-                    if model.grok != nil || model.grokError != nil {
-                        HStack(spacing: 6) {
-                            GrokMark(size: 15).frame(width: 18)
-                            Text("Grok Bot").font(.system(size: 13, weight: .semibold)).lineLimit(1).fixedSize()
-                            if let plan = model.grok?.plan { badge(plan) }
-                            Spacer(minLength: 0)
+                        ClaudeMascot(unit: 1.05).frame(width: 18, alignment: .center)
+                        Text("Claude").font(.system(size: 12.5, weight: .semibold))
+                        Spacer(minLength: 4)
+                        if let error = model.error {
+                            Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+                                .lineLimit(1).truncationMode(.tail)
+                        } else if model.snapshot == nil {
+                            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Loading…").foregroundStyle(.secondary) }
+                        } else {
+                            Text("No window").foregroundStyle(.secondary)
                         }
-                    }
-                    if model.gemini != nil || model.geminiError != nil {
-                        HStack(spacing: 6) {
-                            NeonMark(size: 14)
-                            Text("Gemini AI").font(.system(size: 13, weight: .semibold)).lineLimit(1).fixedSize()
-                            badge(model.gemini?.plan ?? "Gemini")
-                            Spacer(minLength: 0)
-                        }
-                    }
+                    }.font(.system(size: 11))
                 }
-                GridRow {
-                    if let windows = model.snapshot?.groups.first?.windows, !windows.isEmpty {
-                        metric(windows[0])
-                    } else {
-                        Group {
-                            if let error = model.error {
-                                Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.orange)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            } else if model.snapshot == nil {
-                                HStack { ProgressView().controlSize(.small); Text("Loading usage…") }
-                            } else {
-                                Text("No usage window reported.").foregroundStyle(.secondary)
-                            }
-                        }.font(.system(size: 11))
-                    }
-                    if let grok = model.grok {
-                        metric(grok.window).opacity(model.grokStale ? 0.5 : 1)
-                    } else if let error = model.grokError {
-                        Label(error, systemImage: "exclamationmark.circle").font(.system(size: 11)).foregroundStyle(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let gemini = model.gemini {
-                        metric(gemini.window).opacity(model.geminiStale ? 0.5 : 1)
-                    } else if let error = model.geminiError {
-                        Label(error, systemImage: "exclamationmark.circle").font(.system(size: 11)).foregroundStyle(.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                if let grok = model.grok {
+                    usageRow(
+                        name: "Grok",
+                        plan: grok.plan,
+                        window: grok.window,
+                        barColor: Color.white.opacity(0.88),
+                        stale: model.grokStale
+                    ) { GrokMark(size: 13) }
+                } else if let error = model.grokError {
+                    errorRow(name: "Grok", error: error) { GrokMark(size: 13) }
+                }
+                if let gemini = model.gemini {
+                    usageRow(
+                        name: "Gemini",
+                        plan: gemini.plan,
+                        window: gemini.window,
+                        barColor: Color(red: 0.39, green: 0.66, blue: 1.0),
+                        stale: model.geminiStale
+                    ) { NeonMark(size: 13) }
+                } else if let error = model.geminiError {
+                    errorRow(name: "Gemini", error: error) { NeonMark(size: 13) }
                 }
             }
             if model.snapshot != nil, let error = model.error {
@@ -691,78 +700,109 @@ struct QuotaPanel: View {
         .reportsPanelHeight()
         .onPreferenceChange(PanelHeightKey.self) { heightChanged(ceil($0)) }
     }
-    private func badge(_ text: String) -> some View {
-        Text(text).font(.system(size: 10, weight: .semibold)).lineLimit(1).fixedSize()
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(.primary.opacity(0.1), in: Capsule())
-    }
-    // Details table: one row per service (Claude, Grok Bot, Antigravity),
-    // each cell a small label over its value so columns line up.
-    private var infoLine: some View {
-        var claude: [(String, String)] = (model.snapshot?.groups.first?.windows.dropFirst() ?? []).map { window in
-            (window.label, "\(window.remaining)%" + (window.reset == nil ? "" : " · " + resetPhrase(window)))
-        }
-        claude += (model.snapshot?.groups.dropFirst() ?? []).map { group in
-            (group.name, group.windows.map { "\($0.remaining)%" }.joined(separator: " / "))
-        }
-        if let stats = model.insights.stats, !stats.isEmpty {
-            claude.append(("Activity", "\(compactCount(stats.today)) today" + (stats.streak > 0 ? " · \(stats.streak)d streak" : "")))
-        } else {
-            claude.append(("Activity", model.insightsLoading || model.insightsUpdated == nil ? "Loading…" : "No activity yet"))
-        }
-        var grok: [(String, String)] = []
-        if let breakdown = model.grokBreakdown, breakdown.total > 0 {
-            grok = [("Share", percentText(breakdown.total)), ("You", percentText(breakdown.you)), ("Bot-to-Bot", percentText(breakdown.botToBot))]
-        }
-        var neon: [(String, String)] = []
-        if let gemini = model.gemini {
-            neon = [("Gemini", "\(gemini.window.remaining)%"), ("Reset", resetPhrase(gemini.window).replacingOccurrences(of: "Resets ", with: ""))]
-        }
-        let rows: [(Int, String, [(String, String)])] = [(0, "Claude", claude), (1, "Grok Bot", grok), (2, "Antigravity", neon)].filter { !$0.2.isEmpty }
-        let columns = rows.map { $0.2.count }.max() ?? 0
-        return Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                if index > 0 { Rectangle().fill(.primary.opacity(0.08)).frame(height: 0.5) }
-                GridRow {
-                    HStack(spacing: 5) {
-                        Group {
-                            switch row.0 {
-                            case 0: ClaudeMascot(unit: 1)
-                            case 1: GrokMark(size: 11)
-                            default: NeonMark(size: 11)
-                            }
-                        }.frame(width: 18, height: 14)
-                    }.fixedSize().accessibilityLabel(row.1)
-                    ForEach(0..<columns, id: \.self) { column in
-                        if column < row.2.count {
-                            HStack(spacing: 4) {
-                                Text(row.2[column].0).font(.system(size: 11)).foregroundStyle(.secondary)
-                                Text(row.2[column].1).font(.system(size: 11)).monospacedDigit()
-                            }.lineLimit(1).minimumScaleFactor(0.8)
-                        } else {
-                            Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
-                        }
+    private func usageRow<Icon: View>(
+        name: String,
+        plan: String?,
+        window: QuotaWindow,
+        barColor: Color,
+        stale: Bool,
+        @ViewBuilder icon: () -> Icon
+    ) -> some View {
+        let fraction = max(0, min(1, Double(window.remaining) / 100.0))
+        let fillColor: Color = window.remaining <= 10 ? .red : (window.remaining <= 20 ? .orange : barColor)
+        let tip = [name, plan, "\(window.label): \(window.remaining)% left", resetPhrase(window)]
+            .compactMap { $0 }.joined(separator: " · ")
+        return HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                icon().frame(width: 17, height: 14, alignment: .center)
+                Text(name).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
+                Text(compactWindowTag(window))
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 5).padding(.vertical, 1.5)
+                    .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+            }.frame(width: 114, alignment: .leading)
+            HStack(spacing: 8) {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(.primary.opacity(0.11))
+                        Capsule().fill(fillColor).frame(width: max(fraction > 0 ? 4 : 0, geo.size.width * fraction))
                     }
+                }.frame(height: 6)
+                Text("\(window.remaining)%")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .monospacedDigit()
+                    .frame(width: 38, alignment: .trailing)
+                Text(compactReset(window))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .frame(width: 62, alignment: .trailing)
+            }
+            .opacity(stale ? 0.65 : 1)
+        }
+        .help(stale ? "\(tip) (stale — refreshing)" : tip)
+    }
+    private func errorRow<Icon: View>(name: String, error: String, @ViewBuilder icon: () -> Icon) -> some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                icon().frame(width: 17, height: 14, alignment: .center)
+                Text(name).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
+            }.frame(width: 114, alignment: .leading)
+            Label(error, systemImage: "exclamationmark.circle")
+                .font(.system(size: 11)).foregroundStyle(.orange)
+                .lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 0)
+        }
+    }
+    // Details card: only non-redundant secondary info (Claude weekly + activity, Grok breakdown).
+    private var infoLine: some View {
+        let claudeExtra: String? = {
+            var parts: [String] = (model.snapshot?.groups.first?.windows.dropFirst() ?? []).map { window in
+                let tag = compactWindowTag(window)
+                let reset = window.reset == nil ? "" : " · \(compactReset(window))"
+                return "\(tag) \(window.remaining)%\(reset)"
+            }
+            parts += (model.snapshot?.groups.dropFirst() ?? []).map { group in
+                "\(group.name) " + group.windows.map { "\($0.remaining)%" }.joined(separator: "/")
+            }
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        }()
+        let claudeActivity: String = {
+            if let stats = model.insights.stats, !stats.isEmpty {
+                return "\(compactCount(stats.today))" + (stats.streak > 0 ? " · \(stats.streak)d streak" : " today")
+            }
+            return model.insightsLoading || model.insightsUpdated == nil ? "Loading…" : "No activity"
+        }()
+        let hasGrok = (model.grokBreakdown?.total ?? 0) > 0
+        return VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                ClaudeMascot(unit: 0.95).frame(width: 16, height: 12, alignment: .center)
+                if let claudeExtra {
+                    Text(claudeExtra).font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                Text(claudeActivity).font(.system(size: 11, weight: .medium)).monospacedDigit().lineLimit(1)
+            }.padding(.vertical, 7)
+            if hasGrok, let breakdown = model.grokBreakdown {
+                Rectangle().fill(.primary.opacity(0.08)).frame(height: 0.5)
+                HStack(spacing: 6) {
+                    GrokMark(size: 11).frame(width: 16, height: 12, alignment: .center)
+                    Text("Share \(percentText(breakdown.total))").font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
+                    Spacer(minLength: 6)
+                    Text("You \(percentText(breakdown.you)) · Bot \(percentText(breakdown.botToBot))")
+                        .font(.system(size: 11, weight: .medium)).monospacedDigit().lineLimit(1)
                 }.padding(.vertical, 7)
             }
-        }.padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+        }
+        .padding(.horizontal, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
     private func percentText(_ fraction: Double) -> String {
         let value = fraction * 100
         return value.formatted(.number.precision(.fractionLength(value < 10 ? 0...1 : 0...0))) + "%"
-    }
-    private func metric(_ window: QuotaWindow) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("\(window.label) remaining").font(.system(size: 11)).foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 1) {
-                Text("\(window.remaining)").font(.system(size: 24, weight: .semibold)).tracking(-0.5)
-                Text("%").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
-            }.monospacedDigit()
-            Text(resetPhrase(window)).font(.system(size: 10)).foregroundStyle(.secondary)
-                .lineLimit(1)
-        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -1010,6 +1050,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         loadCachedGrok()
         loadCachedGemini()
         NotificationCenter.default.addObserver(self, selector: #selector(screenChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self?.refresh() }
+        }
         refresh()
         if !Self.launchesIslandTest {
             DispatchQueue.main.async { [weak self] in self?.showPanel() }
@@ -1225,7 +1268,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }) ?? NSScreen.main else { return }
         updateMetrics(for: screen)
         // Tall enough for the panel with details, so it never resizes mid-animation.
-        let maxWidth: CGFloat = model.usageColumns > 2 ? 520 : 440
+        let maxWidth: CGFloat = 400
         let frame = quotaPanelFrame(screenFrame: screen.frame, height: max(contentHeight, 400), maxWidth: maxWidth)
         if panel.frame != frame { panel.setFrame(frame, display: true) }
     }
@@ -1239,7 +1282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // from a point and the music tab is a short pill.
         if notch <= 0 { notch = 24 }
         if model.notchWidth != notch { model.notchWidth = notch }
-        let maxWidth: CGFloat = model.usageColumns > 2 ? 520 : 440
+        let maxWidth: CGFloat = 400
         let width = min(maxWidth, screen.frame.width - 44)
         if model.panelWidth != width { model.panelWidth = width }
     }
@@ -1552,7 +1595,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         } catch { return .failure(error) }
     }
     // Neon (Gemini 4) shares the Antigravity Google login in Keychain service
-    // `gemini` / account `antigravity`. Only the access token is read.
+    // `gemini` / account `antigravity`. Access tokens last ~1 hour; Brim
+    // refreshes them with Antigravity's OAuth client and writes the new
+    // access token back (refresh token unchanged).
+    private static let antigravityClientId = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com"
+    private static let antigravityClientSecret = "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"
+
     private func applyGemini(json data: Data, date: Date) {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let usage = GeminiUsage.parse(json) else { return }
@@ -1597,7 +1645,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             }
         }
     }
-    private static func readGeminiToken() throws -> String {
+    private struct GeminiSession {
+        var blob: [String: Any]
+        var access: String?
+        var refresh: String?
+        var expiry: Date?
+        var needsRefresh: Bool {
+            guard let access, !access.isEmpty else { return true }
+            // Refresh a minute early so a slow quota call doesn't race expiry.
+            guard let expiry else { return false }
+            return expiry.timeIntervalSinceNow < 60
+        }
+    }
+    private static func readGeminiSession() throws -> GeminiSession {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
         process.arguments = ["find-generic-password", "-s", "gemini", "-a", "antigravity", "-w"]
@@ -1623,10 +1683,80 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         guard let json = try JSONSerialization.jsonObject(with: payload) as? [String: Any] else {
             throw failure("Open Antigravity or T3 with Gemini to sign in.")
         }
-        let token = ((json["token"] as? [String: Any])?["access_token"] as? String)
-            ?? (json["access_token"] as? String)
-        guard let token, !token.isEmpty else { throw failure("Open Antigravity or T3 with Gemini to sign in.") }
-        return token
+        let nested = json["token"] as? [String: Any]
+        let access = (nested?["access_token"] as? String) ?? (json["access_token"] as? String)
+        let refresh = (nested?["refresh_token"] as? String) ?? (json["refresh_token"] as? String)
+        let expiryRaw = (nested?["expiry"] as? String) ?? (json["expiry"] as? String)
+        return GeminiSession(blob: json, access: access, refresh: refresh, expiry: parseClaudeDate(expiryRaw) ?? parseGeminiExpiry(expiryRaw))
+    }
+    // Antigravity writes expiries like 2026-11-27T11:07:57.697144+07:00.
+    private static func parseGeminiExpiry(_ raw: String?) -> Date? {
+        guard let raw, !raw.isEmpty else { return nil }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = formatter.date(from: raw) { return date }
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter.date(from: raw)
+    }
+    private static func geminiAccessToken() async throws -> String {
+        let session = try readGeminiSession()
+        if let access = session.access, !session.needsRefresh { return access }
+        return try await refreshGeminiAccess(session)
+    }
+    private static func refreshGeminiAccess(_ session: GeminiSession) async throws -> String {
+        guard let refresh = session.refresh, !refresh.isEmpty else {
+            throw failure("Gemini session expired. Open Antigravity or T3 with Gemini to sign in again.")
+        }
+        var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        let form: [(String, String)] = [
+            ("client_id", antigravityClientId),
+            ("client_secret", antigravityClientSecret),
+            ("refresh_token", refresh),
+            ("grant_type", "refresh_token")
+        ]
+        request.httpBody = form.map { key, value in
+            "\(key)=\(value.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? value)"
+        }.joined(separator: "&").data(using: .utf8)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let access = json["access_token"] as? String, !access.isEmpty else {
+            throw failure("Gemini session expired. Open Antigravity or T3 with Gemini to sign in again.")
+        }
+        let expiresIn = (json["expires_in"] as? NSNumber)?.doubleValue ?? 3600
+        // Keep Antigravity's Keychain blob shape so T3 can keep using it.
+        var blob = session.blob
+        var token = (blob["token"] as? [String: Any]) ?? [:]
+        token["access_token"] = access
+        token["expires_in"] = Int(expiresIn)
+        token["expiry"] = geminiExpiryString(Date().addingTimeInterval(expiresIn))
+        if let type = json["token_type"] as? String { token["token_type"] = type }
+        // Google may omit refresh_token on refresh; keep the existing one.
+        if token["refresh_token"] == nil { token["refresh_token"] = refresh }
+        blob["token"] = token
+        writeGeminiSession(blob)
+        return access
+    }
+    private static func geminiExpiryString(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        formatter.timeZone = .current
+        return formatter.string(from: date)
+    }
+    private static func writeGeminiSession(_ blob: [String: Any]) {
+        guard let payload = try? JSONSerialization.data(withJSONObject: blob) else { return }
+        let raw = "go-keyring-base64:" + payload.base64EncodedString()
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        // -U updates the existing item Antigravity created; no extra prompt.
+        process.arguments = ["add-generic-password", "-U", "-s", "gemini", "-a", "antigravity", "-w", raw]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        _ = try? process.run()
+        process.waitUntilExit()
     }
     // Plan from loadCodeAssist: paidTier "Google AI Pro" shows as "Pro";
     // without a paid tier the badge stays "Gemini".
@@ -1647,7 +1777,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
     private static func fetchGemini() async -> Result<Data, Error> {
         do {
-            let token = try readGeminiToken()
+            var token = try await geminiAccessToken()
             var request = URLRequest(url: URL(string: "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota")!)
             request.httpMethod = "POST"
             request.timeoutInterval = 20
@@ -1656,7 +1786,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             // Without this UA the quota API returns 403 (no valid license).
             request.setValue("antigravity", forHTTPHeaderField: "User-Agent")
-            let (data, response) = try await URLSession.shared.data(for: request)
+            var (data, response) = try await URLSession.shared.data(for: request)
+            // Access token can still be rejected; force one refresh and retry.
+            if (response as? HTTPURLResponse)?.statusCode == 401 || (response as? HTTPURLResponse)?.statusCode == 403 {
+                let session = try readGeminiSession()
+                token = try await refreshGeminiAccess(session)
+                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                (data, response) = try await URLSession.shared.data(for: request)
+            }
             switch (response as? HTTPURLResponse)?.statusCode {
             case 200: break
             case 401, 403: throw failure("Gemini session expired. Open Antigravity or T3 with Gemini to sign in again.")
