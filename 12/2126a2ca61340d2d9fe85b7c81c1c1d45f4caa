@@ -1,0 +1,27 @@
+scripts/build-icon-assets.sh
+  s_34d2f935f84741::t_b629e6b3e151e3 1-23
+scripts/install.sh
+  s_34d2f935f84741::t_e59360299642ec 39-44
+support/Assets.xcassets/AppIcon.appiconset/Contents.json
+  s_34d2f935f84741::t_40b696adea6037 1-188
+support/Assets.xcassets/Contents.json
+  s_34d2f935f84741::t_8540b758f9faa1 1-6
+support/Info.plist
+  s_34d2f935f84741::t_5618b826dab24f 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "122126a2ca61340d2d9fe85b7c81c1c1d45f4caa",
+  "prompts": {},
+  "sessions": {
+    "s_34d2f935f84741": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e38acfc0-96f3-4ffa-b245-d010fb5a2ecc",
+        "model": "unknown"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
