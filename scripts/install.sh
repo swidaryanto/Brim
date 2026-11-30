@@ -36,6 +36,12 @@ mkdir -p "$app_dir/Contents/MacOS"
 cp "$binary_dir/Brim" "$app_dir/Contents/MacOS/Brim"
 cp "$project_dir/support/Info.plist" "$app_dir/Contents/Info.plist"
 mkdir -p "$app_dir/Contents/Resources"
+cp "$project_dir/support/AppIcon.icns" "$app_dir/Contents/Resources/AppIcon.icns"
+if [[ -f "$project_dir/support/Assets.car" ]]; then
+  cp "$project_dir/support/Assets.car" "$app_dir/Contents/Resources/Assets.car"
+  /usr/libexec/PlistBuddy -c 'Delete :CFBundleIconName' "$app_dir/Contents/Info.plist" 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c 'Add :CFBundleIconName string AppIcon' "$app_dir/Contents/Info.plist"
+fi
 ditto "$binary_dir/Brim_Brim.bundle" "$app_dir/Contents/Resources/Brim_Brim.bundle"
 # Now Playing helper: a small library run through /usr/bin/perl, which macOS
 # still lets read song details (see support/nowplaying/NowPlayingHelper.m).

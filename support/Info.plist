@@ -4,6 +4,7 @@
 <key>CFBundleExecutable</key><string>Brim</string>
 <key>CFBundleIdentifier</key><string>id.septian.brim</string>
 <key>CFBundleName</key><string>Brim</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleShortVersionString</key><string>0.2.0</string>
 <key>CFBundleVersion</key><string>2</string>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Brim reads your timed calendar meetings to show a short island alert before they start, with a Join button for video links.</string>
