@@ -721,7 +721,7 @@ struct QuotaPanel: View {
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 5).padding(.vertical, 1.5)
                     .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-            }.frame(width: 114, alignment: .leading)
+            }.frame(width: 106, alignment: .leading)
             HStack(spacing: 8) {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
@@ -729,10 +729,17 @@ struct QuotaPanel: View {
                         Capsule().fill(fillColor).frame(width: max(fraction > 0 ? 4 : 0, geo.size.width * fraction))
                     }
                 }.frame(height: 6)
-                Text("\(window.remaining)%")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .monospacedDigit()
-                    .frame(width: 38, alignment: .trailing)
+                HStack(alignment: .firstTextBaseline, spacing: 2.5) {
+                    Text("\(window.remaining)%")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .monospacedDigit()
+                    Text("left")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(width: 58, alignment: .trailing)
                 Text(compactReset(window))
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
@@ -749,7 +756,7 @@ struct QuotaPanel: View {
             HStack(spacing: 6) {
                 icon().frame(width: 17, height: 14, alignment: .center)
                 Text(name).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
-            }.frame(width: 114, alignment: .leading)
+            }.frame(width: 106, alignment: .leading)
             Label(error, systemImage: "exclamationmark.circle")
                 .font(.system(size: 11)).foregroundStyle(.orange)
                 .lineLimit(1).truncationMode(.tail)
@@ -762,10 +769,10 @@ struct QuotaPanel: View {
             var parts: [String] = (model.snapshot?.groups.first?.windows.dropFirst() ?? []).map { window in
                 let tag = compactWindowTag(window)
                 let reset = window.reset == nil ? "" : " · \(compactReset(window))"
-                return "\(tag) \(window.remaining)%\(reset)"
+                return "\(tag) \(window.remaining)% left\(reset)"
             }
             parts += (model.snapshot?.groups.dropFirst() ?? []).map { group in
-                "\(group.name) " + group.windows.map { "\($0.remaining)%" }.joined(separator: "/")
+                "\(group.name) " + group.windows.map { "\($0.remaining)% left" }.joined(separator: "/")
             }
             return parts.isEmpty ? nil : parts.joined(separator: " · ")
         }()
