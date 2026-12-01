@@ -1,0 +1,14 @@
+Sources/Brim/main.swift
+  h_a1b44e13987d4b 724,732-742,759,772,775
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4e4d30d412a7673a96973eec7bb018446be164b5",
+  "prompts": {},
+  "humans": {
+    "h_a1b44e13987d4b": {
+      "author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
