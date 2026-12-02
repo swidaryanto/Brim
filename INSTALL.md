@@ -8,7 +8,7 @@ These instructions apply when the user asks an agent to install this app on thei
 4. Verify `pgrep -x Brim` returns a running process and the installed bundle passes `codesign --verify --deep --strict <installed-app-path>`. If UI access is available, open the menu-bar panel and check that it shows usage. Otherwise report process verification separately from visual verification.
 5. Tell the user where the app was installed. If it reports a missing or expired session, ask them to open Claude Code, Grok Bot, or Antigravity / T3 with Gemini and sign in. Do not read, print, copy, modify, or upload the `Claude Code-credentials`, `cursor-access-token`, or `gemini`/`antigravity` Keychain items or `~/.claude/.credentials.json` as part of installation. The running app reads the logins itself.
 
-Do not change the user's subscriptions, buy usage, or disable Gatekeeper. The app turns on "Open at login" on its first launch; the user can turn it off from the gear button in the panel. Do not grant Accessibility access on the user's behalf; Brim asks for it only when the Touch Bar esc key is first used.
+Do not change the user's subscriptions, buy usage, or disable Gatekeeper. The app turns on "Open at login" on its first launch; the user can turn it off from the gear button in the panel. Do not grant Accessibility access on the user's behalf; Brim asks for it when voice typing is turned on, or when the Touch Bar esc key is first used.
 
 ## Update
 

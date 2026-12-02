@@ -45,6 +45,7 @@
 
 - **Charging:** plug in and the island shows "Charging · 82% · full in 56m".
 - **Low battery:** a warning at 20% and 10%.
+- **Meetings:** shortly before a timed Calendar event (10 minutes by default; 5, 10 or 15 in Settings), the island shows the title, the start time in WIB, and a **Join** button when there is a video link. It can show again when the meeting starts. All-day, declined, and events that last the limit or longer (4 hours by default) are skipped.
 - **Brightness and volume:** Touch Bar changes show as a small tab at the top of the screen instead of the big on-screen box.
 
 **Touch Bar (optional)**
@@ -86,7 +87,9 @@ The gear button in the panel:
 - **Show lyrics** (on).
 - **Voice typing (press 🌐 twice)**, with:
   - **Clean up & translate with AI (slower)** (off).
+  - **Office mode (Apple voice isolation)** (off): Off, On, or At office.
   - **Speech:** Whisper (most accurate, offline), Apple on this Mac, or Apple server (online).
+- **Calendar meetings:** **Remind before start** (5 min, 10 min or 15 min), **Show again when meeting starts** (on), **Ignore events longer than** (2 h, 4 h or 8 h), **Play sound** (on), and **Calendars**.
 - **Disconnect Todoist** (when connected).
 - **Style:** Notch or Island.
 - **Show usage in:** Menu bar, Touch Bar, or Touch Bar simple.
@@ -99,9 +102,11 @@ To connect **Todoist**, open the ✓ tab, click **Open Todoist settings**, copy 
 | Permission | Asked when | Used for |
 |---|---|---|
 | Reminders | You click Show Reminders | Reading, completing and adding reminders |
+| Calendar | Launch, while calendar meeting alerts are on | Timed meetings before they start, with a Join button for video links |
 | Accessibility | You turn on voice typing, or first use the Touch Bar esc key | Seeing the 🌐 key and typing the text for you |
 | Microphone | First voice recording | Hearing you |
 | Speech Recognition | First voice recording | Apple's live words |
+| Location | You save the office Wi-Fi | The office Wi-Fi name only, for Office mode. Never your position |
 | Notifications | First launch | Usage alerts |
 
 For voice typing, turn off Apple's own Dictation shortcut (System Settings → Keyboard → Dictation → Shortcut → Off) so 🌐🌐 isn't caught twice.
