@@ -80,22 +80,40 @@ The installer signs Brim with a local signing identity it creates in its own key
 
 ## Settings
 
-The gear button in the panel:
+The gear button opens settings inside the panel, in tabs: **General**, **Island**, **Share**, **Voice** (on macOS 26 or newer), and **More**.
+
+**General**
 
 - **Open at login** (on after the first launch).
 - **Usage alerts at 80% and 95%.**
-- **Show lyrics** (on).
-- **Voice typing (press 🌐 twice)**, with:
-  - **Clean up & translate with AI (slower)** (off).
-  - **Office mode (Apple voice isolation)** (off): Off, On, or At office.
-  - **Speech:** Whisper (most accurate, offline), Apple on this Mac, or Apple server (online).
-- **Calendar meetings:** **Remind before start** (5 min, 10 min or 15 min), **Show again when meeting starts** (on), **Ignore events longer than** (2 h, 4 h or 8 h), **Play sound** (on), and **Calendars**.
-- **Disconnect Todoist** (when connected).
-- **Style:** Notch or Island.
-- **Show usage in:** Menu bar, Touch Bar, or Touch Bar simple.
-- **Open Claude usage**, **Open Grok Bot billing**, **Open Gemini / Antigravity**, **Quit Brim**.
+- **Appearance:** Notch or Island.
+- **Lyrics in music strip** (on).
+- **Usage chips**, on a Mac with a Touch Bar: Menu bar, Touch Bar, or Simple.
 
-To connect **Todoist**, open the ✓ tab, click **Open Todoist settings**, copy your API token there, and click **Paste token**. To show **Reminders**, click **Show Reminders** in the same tab.
+**Island**
+
+Each area can be turned off. All start on: **Usage pills in menu bar**, **Music**, **Tasks & due alerts**, **Battery, charging & Claude back**, **Calendar meeting alerts**, and **Volume & brightness tab**.
+
+With calendar alerts on: **Remind before start** (5 min, 10 min or 15 min), **Show again when meeting starts** (on), **Ignore events longer than** (2 h, 4 h or 8 h), **Play sound** (on), and **Calendars**.
+
+**Share** (all on)
+
+- **Hide islands from screen capture** keeps Brim's windows out of screenshots and recordings.
+- **Close islands while screen is shared** also hides the panel and the music strip while the display is shared or recorded.
+- **Hide menu bar pills while shared.**
+
+**Voice**
+
+- **Voice typing (press 🌐 twice)**, with:
+  - **Clean up & translate with AI** (off; slower than the instant cleanup).
+  - **Office mode (Apple voice isolation)** (off): Off, On, or At office.
+  - **Speech:** Whisper (most accurate, offline; shown once the model is installed), On Mac, or Server (online).
+
+**More**
+
+- **Open Claude usage**, **Open Grok Bot billing**, **Open Gemini / Antigravity**, **Disconnect Todoist** (when connected), **Quit Brim**.
+
+To connect **Todoist**, open the **Tasks** tab, click **Open Todoist settings**, copy your API token there, and click **Paste token**. To show **Reminders**, click **Show Reminders** in the same tab.
 
 ### Permissions macOS asks for
 
