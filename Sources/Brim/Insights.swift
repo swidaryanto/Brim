@@ -37,13 +37,24 @@ struct LogEntry {
 }
 
 // "claude-opus-5-5" -> "Opus 5.5", "claude-sonnet-4-5-20250929" -> "Sonnet 4.5".
+// Older ids put the version first: "claude-3-5-sonnet-20241022" -> "Sonnet 3.5".
 func modelDisplayName(_ raw: String) -> String {
     var parts = raw.split(separator: "-").map(String.init)
-    if parts.first == "claude" { parts.removeFirst() }
+    if parts.first?.lowercased() == "claude" { parts.removeFirst() }
     if let last = parts.last, last.count == 8, Int(last) != nil { parts.removeLast() }
-    guard let family = parts.first else { return raw }
+    guard !parts.isEmpty else { return raw }
+    func label(_ family: String, version: String) -> String {
+        family.capitalized + (version.isEmpty ? "" : " " + version)
+    }
+    // The family is the word (opus, sonnet, haiku), wherever it sits.
+    if let familyIndex = parts.firstIndex(where: { Int($0) == nil && $0.allSatisfy(\.isLetter) }) {
+        let version = parts.enumerated().compactMap { index, part in
+            index == familyIndex || Int(part) == nil ? nil : part
+        }.joined(separator: ".")
+        return label(parts[familyIndex], version: version)
+    }
     let version = parts.dropFirst().filter { Int($0) != nil }.joined(separator: ".")
-    return family.capitalized + (version.isEmpty ? "" : " " + version)
+    return label(parts[0], version: version)
 }
 
 // Parses one JSONL line. Returns nil for anything but a counted assistant
