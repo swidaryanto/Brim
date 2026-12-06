@@ -174,6 +174,7 @@ swift build -c release   # with Command Line Tools on macOS 27, prefix SDKROOT=/
 zsh scripts/test-parser.sh
 zsh scripts/test-panel.sh
 zsh scripts/test-insights.sh
+zsh scripts/test-reminders.sh
 zsh scripts/build-whisper.sh   # whisper.cpp + model, also run by install.sh
 ```
 
