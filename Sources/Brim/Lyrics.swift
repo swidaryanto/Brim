@@ -56,8 +56,12 @@ final class Lyrics: ObservableObject {
     }
 
     // YouTube titles carry extras: "Hindia - Evaluasi (Official Music Video)".
+    // Markers are whole words, so "(Liverpool Session)" and "(24k)" stay
+    // while "(Live)" and "(4K)" still go. "live" as a substring also sits
+    // inside Liverpool and Oliver; "4k" sits inside 24k and 384kbps.
     static func clean(_ title: String) -> String {
-        var text = title.replacingOccurrences(of: #"\s*[\(\[][^\)\]]*(official|video|lyric|lirik|audio|visualizer|live|mv|hd|4k)[^\)\]]*[\)\]]"#,
+        let marker = #"(?:(?:un)?official|videos?|lyrics?|lirik|audio|visualizer|live|mv|hd|4k)"#
+        var text = title.replacingOccurrences(of: #"\s*[(\[][^)\]]*\b"# + marker + #"\b[^)\]]*[)\]]"#,
                                               with: "", options: [.regularExpression, .caseInsensitive])
         text = text.replacingOccurrences(of: #"\s*\|.*$"#, with: "", options: .regularExpression)
         // "Artist - Song": keep the song part.
