@@ -66,22 +66,25 @@ enum Whisper {
     }
 
     // Whisper sometimes answers in capitals on short clips; make that a
-    // normal sentence. Mixed-case text is left alone.
+    // normal sentence. Mixed-case text is left alone. A fully shouted line
+    // used to be lowercased in one pass, which also lowercased acronyms
+    // ("CHECK THE API" → "Check the api", "OK THANKS" → "Ok thanks").
     static let acronyms: Set<String> = ["API", "PR", "BRI", "BCA", "AI", "UI", "UX", "URL", "HUD", "OK", "CEO", "HR", "QA", "PDF", "USB", "WIB", "MAC"]
     static func sentenceCase(_ text: String) -> String {
         let letters = text.filter(\.isLetter)
-        if letters.count > 3, letters == letters.uppercased() {
-            let lower = text.lowercased()
-            return lower.prefix(1).uppercased() + lower.dropFirst()
-        }
-        // Single shouted words ("TES ke tiga"): normal case, keeping acronyms.
+        let shouted = letters.count > 3 && letters == letters.uppercased()
+        // Single shouted words ("TES ke tiga") and a fully shouted line share
+        // one path so API, OK, PR and the rest stay capitals.
         var first = true
         return text.split(separator: " ", omittingEmptySubsequences: false).map { word -> String in
             defer { first = false }
-            let core = word.filter(\.isLetter)
-            guard core.count >= 3, core == core.uppercased(), !acronyms.contains(core) else { return String(word) }
+            let core = String(word.filter(\.isLetter))
+            if acronyms.contains(core) { return String(word) }
+            let longShout = core.count >= 3 && core == core.uppercased()
+            let shortShout = shouted && !core.isEmpty && core == core.uppercased()
+            guard longShout || shortShout else { return String(word) }
             let lower = word.lowercased()
-            return first ? lower.prefix(1).uppercased() + lower.dropFirst() : lower
+            return first ? lower.prefix(1).uppercased() + lower.dropFirst() : String(lower)
         }.joined(separator: " ")
     }
 
