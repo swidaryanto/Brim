@@ -177,6 +177,9 @@ enum QuickCleaner {
         (#"\bclaud(e)? code\b|\bcloud code\b"#, "Claude Code"),
         (#"\bmac ?book\b"#, "MacBook"),
         (#"\bmac ?os\b"#, "macOS"),
+        (#"\bios\b"#, "iOS"),
+        (#"\biphone\b"#, "iPhone"),
+        (#"\bipad\b"#, "iPad"),
         (#"\bdari mek\b|\bdari mac\b"#, "dari Mac"),
         // The speech model hears "Brim" as "dream". Only when the words
         // around it point to the app does it become Brim; "my dream" stays.
@@ -211,7 +214,15 @@ enum QuickCleaner {
         var result = words.joined(separator: " ")
             .replacingOccurrences(of: #"\s+([,.!?])"#, with: "$1", options: .regularExpression)
             .replacingOccurrences(of: #"^[,.\s]+"#, with: "", options: .regularExpression)
-        if let first = result.first { result = first.uppercased() + result.dropFirst() }
+        // Capitalize a normal first word ("hello" → "Hello"). A leading
+        // camelCase name already has the spelling we want: raising its
+        // first letter turns "macOS" into "MacOS" and "iOS" into "IOS".
+        if let first = result.first, first.isLowercase {
+            let firstWord = result.prefix { !$0.isWhitespace }
+            if firstWord.filter(\.isLetter).allSatisfy(\.isLowercase) {
+                result = first.uppercased() + result.dropFirst()
+            }
+        }
         return result
     }
 }
