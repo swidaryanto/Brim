@@ -187,4 +187,4 @@ To uninstall: in the gear menu, turn off **Open at login**, then choose **Quit B
 
 ## Credits
 
-Forked from [Mini Token Bar](https://github.com/sanekovs/minitokenbar) by Alex (a Codex quota menu-bar app), [MIT License](LICENSE). Touch Bar approach inspired by [Pock](https://github.com/pock/pock). Speech by [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT). Lyrics from [LRCLIB](https://lrclib.net). Logos are drawn in code; see [asset attribution](Sources/Brim/Resources/ATTRIBUTION.md).
+Forked from [Mini Token Bar](https://github.com/sanekovs/minitokenbar) by Alex (a Codex quota menu-bar app), [MIT License](LICENSE). Touch Bar approach inspired by [Pock](https://github.com/pock/pock). Speech by [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (MIT). Lyrics from [LRCLIB](https://lrclib.net). Claude and Grok Bot marks are drawn in code; the Antigravity mark is the SVG in Resources. See [asset attribution](Sources/Brim/Resources/ATTRIBUTION.md).
