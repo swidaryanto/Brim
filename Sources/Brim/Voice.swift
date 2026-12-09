@@ -5,10 +5,12 @@ import FoundationModels
 import Speech
 
 // Voice typing: double-press 🌐 (fn) anywhere, talk in Indonesian, English
-// or a mix, double-press 🌐 again (or end with "kirim" / "send"). Brim
-// cleans it up (repeats, fillers, self-corrections), translates it to
-// English, shows a preview in the notch, and types it where the cursor is
-// on Return. Everything runs on this Mac.
+// or a mix, then double-press 🌐 again. Fillers and repeated words are
+// removed immediately. Optional on-device AI also fixes self-corrections
+// and translates to English. The second 🌐 shows a preview; Return types
+// it. Ending with "kirim" or "send" types the text and presses Return,
+// with no preview. The final text stays on this Mac with Whisper or
+// On Mac; Speech set to Server sends the recording to Apple.
 
 // Listens to the microphone and turns speech into text with Apple's
 // on-device dictation model (the same one macOS Dictation uses).
