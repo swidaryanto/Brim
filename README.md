@@ -147,7 +147,7 @@ Voice is processed on your Mac by default: Apple's on-device recognizer for live
 **Claude**
 
 1. **Claude Code's local copy.** Claude Code saves its latest usage response in `~/.claude.json` (`cachedUsageUtilization`). Reading it needs no network request.
-2. **Claude directly.** When that copy is over 5 minutes old, Brim calls `https://api.anthropic.com/api/oauth/usage` with your existing Claude Code login, read from the Keychain item `Claude Code-credentials` through `/usr/bin/security`. Only the Claude part of that item is read.
+2. **Claude directly.** When that copy is over 5 minutes old, Brim calls `https://api.anthropic.com/api/oauth/usage` with your existing Claude Code login. The login is read from the Keychain item `Claude Code-credentials` through `/usr/bin/security`, or from `~/.claude/.credentials.json` when that item is missing. Only the `claudeAiOauth` part is used.
 
 **Grok Bot**
 
