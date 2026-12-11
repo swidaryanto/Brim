@@ -14,6 +14,7 @@ protocol BrimSettingsDelegate: AnyObject {
     func setVoiceAI(_ on: Bool)
     func setVoiceEngine(_ engine: String)
     func setDisplayMode(_ mode: String)
+    func setHideMenuBarIcons(_ on: Bool)
     func disconnectTodoist()
     func openURL(_ url: String)
     func quit()
@@ -27,6 +28,7 @@ protocol BrimSettingsDelegate: AnyObject {
     var todoistConnected: Bool { get }
     var touchBarAvailable: Bool { get }
     var displayMode: String { get }
+    var hideMenuBarIcons: Bool { get }
     var voiceSupported: Bool { get }
     var voiceEnabled: Bool { get }
     var voiceAI: Bool { get }
@@ -47,6 +49,7 @@ final class PanelSettingsStore: ObservableObject {
     @Published var voiceAI = false
     @Published var voiceEngine = "whisper"
     @Published var displayMode = "menuBar"
+    @Published var hideMenuBarIcons = false
     @Published var todoistConnected = false
     @Published var touchBarAvailable = false
     @Published var voiceSupported = false
@@ -72,6 +75,7 @@ final class PanelSettingsStore: ObservableObject {
         voiceAI = delegate.voiceAI
         voiceEngine = delegate.voiceEngine
         displayMode = delegate.displayMode
+        hideMenuBarIcons = delegate.hideMenuBarIcons
         todoistConnected = delegate.todoistConnected
         touchBarAvailable = delegate.touchBarAvailable
         voiceSupported = delegate.voiceSupported
@@ -92,6 +96,7 @@ final class PanelSettingsStore: ObservableObject {
     func applyVoiceAI(_ on: Bool) { apply { delegate?.setVoiceAI(on) } }
     func applyVoiceEngine(_ engine: String) { apply { delegate?.setVoiceEngine(engine) } }
     func applyDisplayMode(_ mode: String) { apply { delegate?.setDisplayMode(mode) } }
+    func applyHideMenuBarIcons(_ on: Bool) { apply { delegate?.setHideMenuBarIcons(on) } }
 }
 
 enum SettingsTab: String, CaseIterable, Hashable {
@@ -218,6 +223,10 @@ struct PanelSettingsView: View {
             if store.touchBarAvailable {
                 group("Usage chips") {
                     displayPicker
+                    if store.displayMode == "menuBar" {
+                        divider()
+                        rowToggle("Hide icons", $store.hideMenuBarIcons) { store.applyHideMenuBarIcons($0) }
+                    }
                 }
             }
         }

@@ -1157,6 +1157,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         applyDisplayMode()
         if panel.isVisible { positionPanel() }
     }
+    private static let hideMenuBarIconsKey = "hideMenuBarIcons"
+    private var menuBarIconsHidden: Bool { UserDefaults.standard.bool(forKey: Self.hideMenuBarIconsKey) }
+    private func setHideMenuBarIconsEnabled(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Self.hideMenuBarIconsKey)
+        updateMenuBar()
+    }
     // Alerts are on by default; the choice is kept in preferences.
     private static let alertsKey = "usageAlerts", sentAlertsKey = "sentAlerts"
     private var alertsEnabled: Bool { UserDefaults.standard.object(forKey: Self.alertsKey) as? Bool ?? true }
@@ -1404,19 +1410,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             statusItem.button?.toolTip = "Open Brim"
             return
         }
+        let showIcons = !menuBarIconsHidden
         let claude = model.snapshot?.menuRemaining
         // One-colour logos in a template image, so macOS draws the whole
         // indicator in the menu bar's own colour, like its system icons.
-        var rings = [MenuRing(remaining: claude, stale: model.stale || claude == nil, logo: claudeMascotImage(height: 8.5, template: true))]
+        var rings = [MenuRing(remaining: claude, stale: model.stale || claude == nil, logo: showIcons ? claudeMascotImage(height: 8.5, template: true) : nil)]
         var labels = [claude.map { "Claude, \($0) percent left in 5 hours" } ?? "Claude usage"]
         var tips = [model.error ?? ("Claude · " + (model.snapshot?.groups.flatMap { group in group.windows.map { "\($0.label): \($0.remaining)% left" } }.joined(separator: ", ") ?? "no data"))]
         if let grok = model.grok {
-            rings.append(MenuRing(remaining: grok.window.remaining, stale: grokStale, logo: grokMarkImage(size: 11)))
+            rings.append(MenuRing(remaining: grok.window.remaining, stale: grokStale, logo: showIcons ? grokMarkImage(size: 11) : nil))
             labels.append("Grok Bot, \(grok.window.remaining) percent left this week")
             tips.append(model.grokError.flatMap { grokStale ? $0 : nil } ?? "Grok Bot · Weekly: \(grok.window.remaining)% left. \(resetPhrase(grok.window)).")
         }
         if let gemini = model.gemini {
-            rings.append(MenuRing(remaining: gemini.window.remaining, stale: geminiStale, logo: antigravityImage(size: 12, color: false)))
+            rings.append(MenuRing(remaining: gemini.window.remaining, stale: geminiStale, logo: showIcons ? antigravityImage(size: 12, color: false) : nil))
             labels.append("Neon, \(gemini.window.remaining) percent left")
             tips.append(model.geminiError.flatMap { geminiStale ? $0 : nil } ?? "Neon · \(gemini.window.label): \(gemini.window.remaining)% left. \(resetPhrase(gemini.window)).")
         }
@@ -1899,6 +1906,7 @@ extension AppDelegate: BrimSettingsDelegate {
     func setVoiceAI(_ on: Bool) { voiceTyping.setAI(on) }
     func setVoiceEngine(_ engine: String) { voiceTyping.setEngine(engine) }
     func setDisplayMode(_ mode: String) { setDisplay(mode) }
+    func setHideMenuBarIcons(_ on: Bool) { setHideMenuBarIconsEnabled(on) }
     func disconnectTodoist() { todoist.disconnect() }
     func openURL(_ url: String) { if let link = URL(string: url) { NSWorkspace.shared.open(link) } }
     func quit() { NSApp.terminate(nil) }
@@ -1912,6 +1920,7 @@ extension AppDelegate: BrimSettingsDelegate {
     var todoistConnected: Bool { todoist.connected }
     var touchBarAvailable: Bool { PrivateTouchBar.isAvailable }
     var displayMode: String { display }
+    var hideMenuBarIcons: Bool { menuBarIconsHidden }
     var voiceSupported: Bool { VoiceTyping.supported }
     var voiceEnabled: Bool { voiceTyping.enabled }
     var voiceAI: Bool { voiceTyping.voice.useAI }
