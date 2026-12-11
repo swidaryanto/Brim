@@ -1,0 +1,16 @@
+Sources/Brim/SettingsView.swift
+  h_a1b44e13987d4b 17,31,52,78,99,226-229
+Sources/Brim/main.swift
+  h_a1b44e13987d4b 1160-1165,1413,1417,1421,1426,1909,1923
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f242dd6dfd534eaf1bcc66cd10708be3b25f05e6",
+  "prompts": {},
+  "humans": {
+    "h_a1b44e13987d4b": {
+      "author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
