@@ -175,6 +175,7 @@ zsh scripts/test-parser.sh
 zsh scripts/test-panel.sh
 zsh scripts/test-insights.sh
 zsh scripts/test-reminders.sh
+zsh scripts/test-meetings.sh   # join links, host labels, and WIB start times
 zsh scripts/test-voice.sh      # voice cleanup: fillers, repeats, macOS/iOS/iPhone spelling
 zsh scripts/test-whisper.sh    # Whisper sentence case keeps acronyms
 zsh scripts/test-lyrics.sh     # lyric titles drop YouTube markers
