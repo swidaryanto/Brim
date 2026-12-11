@@ -362,9 +362,10 @@ final class MeterView: NSView {
 }
 
 // Level indicator shown while brightness or volume changes from the Touch
-// Bar. It drops out of the notch as a black tab (icon and bar), about 185pt
-// wide, and slides back up a moment after the last change. Screens without
-// a notch get the same tab hanging from the top edge.
+// Bar. It drops out of the notch as a black tab (icon and bar), the wider of
+// 235pt and the notch, plus the ears, and slides back up a moment after the
+// last change. Screens without a notch get the same tab hanging from the
+// top edge.
 final class LevelHUD {
     static let shared = LevelHUD()
     private static let width: CGFloat = 235, drop: CGFloat = 30, ear: CGFloat = 6
