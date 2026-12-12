@@ -165,22 +165,25 @@ struct GrokBreakdown {
         return result
     }
 }
-// One pill for the menu bar: Claude's 5-hour % left or Grok Bot's weekly % left.
+// One menu-bar pill: % left, faded when the numbers are stale, with an
+// optional logo or letter. Claude, Grok Bot and Neon each get their own.
 struct MenuRing {
     let remaining: Int?
     let stale: Bool
     var letter: String? = nil
     var logo: NSImage? = nil      // coloured logo drawn inside the pill, left of the number
 }
-// Menu bar indicator: pills side by side (Claude first, then Grok Bot),
-// shaped like the macOS microphone indicator. Each pill's outline lights up
-// clockwise from the top centre by the % left, with the letter and number
-// inside, e.g. "C 86". Drawn as a template image so macOS tints it; stale
-// numbers are drawn faded. The Touch Bar shows the same image.
+// Menu bar indicator: pills side by side (Claude, then Grok Bot, then Neon
+// once that usage is known), shaped like the macOS microphone indicator.
+// Each pill's outline lights up clockwise from the top centre by the % left.
+// The live pills draw a one-colour logo beside the number; a letter such as
+// "C 86" is only the fallback when no logo is set. Drawn as a template image
+// so macOS tints it; stale numbers are drawn faded. The Touch Bar draws its
+// own chips, not this image.
 func menuBarImage(remaining: Int?, stale: Bool) -> NSImage {
     menuBarImage(rings: [MenuRing(remaining: remaining, stale: stale)])
 }
-// Sizes are for an 18 pt pill; scale grows them for the Touch Bar.
+// Sizes are for an 18 pt pill. A taller pill scales the type with it.
 func pillFont(_ scale: CGFloat = 1) -> NSFont { .monospacedDigitSystemFont(ofSize: 10 * scale, weight: .semibold) }
 func pillLetterFont(_ scale: CGFloat = 1) -> NSFont { .systemFont(ofSize: 10 * scale, weight: .bold) }
 func pillWidth(_ ring: MenuRing, scale: CGFloat = 1) -> CGFloat {
@@ -189,7 +192,8 @@ func pillWidth(_ ring: MenuRing, scale: CGFloat = 1) -> CGFloat {
         ?? ring.letter.map { ($0 as NSString).size(withAttributes: [.font: pillLetterFont(scale)]).width + 3 * scale } ?? 0
     return ceil(letter + ("100" as NSString).size(withAttributes: [.font: pillFont(scale)]).width + 11 * scale)
 }
-// The Touch Bar gets a white, non-template copy; it would draw a template grey.
+// No colour: a template image, so the menu bar tints it. A colour turns the
+// template off, because a template would draw grey.
 func menuBarImage(rings: [MenuRing], height: CGFloat = 22, pill: CGFloat = 18, color: NSColor? = nil) -> NSImage {
     let scale = pill / 18, gap: CGFloat = 5 * scale
     let width = rings.reduce(0) { $0 + pillWidth($1, scale: scale) } + gap * CGFloat(max(0, rings.count - 1))
@@ -387,14 +391,16 @@ final class QuotaModel: ObservableObject {
     // Grok Bot numbers over 30 minutes old are shown faded.
     var grokStale: Bool { grokUpdated.map { Date().timeIntervalSince($0) > 1800 } ?? true }
     var geminiStale: Bool { geminiUpdated.map { Date().timeIntervalSince($0) > 1800 } ?? true }
-    // Three services need a wider panel so each column stays readable.
+    // Claude, plus Grok Bot and Neon when they have numbers or an error.
+    // Unused for layout: the panel width stays fixed and the rows are
+    // stacked, not side-by-side columns.
     var usageColumns: Int {
         1 + (grok != nil || grokError != nil ? 1 : 0) + (gemini != nil || geminiError != nil ? 1 : 0)
     }
 }
 
-// The panel hangs from the top edge of the screen, centred under the notch,
-// at a compact fixed width regardless of how many agents are shown.
+// The panel window hangs from the top edge of the screen, centred under the
+// notch, at a fixed width however many usage rows are showing.
 // Extra room around the panel lets the opening spring overshoot unclipped.
 func quotaPanelFrame(screenFrame: NSRect, height: CGFloat = 260, maxWidth: CGFloat = 400) -> NSRect {
     let width = min(maxWidth, screenFrame.width - 44) + 24
@@ -519,9 +525,11 @@ struct NotchPanelShape: Shape {
     }
 }
 
-// Usage panel shown as a wide black tab under the notch: Claude 5 hours,
-// Claude weekly and Grok Bot weekly side by side, then one info line and
-// the controls. Always dark, so it blends into the notch.
+// Usage panel as a wide black tab under the notch. The usage tab stacks one
+// row each for Claude (its first window, usually 5 hours), Grok Bot's week
+// and Neon, with % left and a reset. Details, not those rows, adds Claude's
+// other limits, activity and Grok Bot's share. Always dark, so it blends
+// into the notch.
 struct QuotaPanel: View {
     @ObservedObject var model: QuotaModel
     @ObservedObject var settings: PanelSettingsStore
@@ -1395,7 +1403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         else { showPanel() }
     }
     private func showUsage(_ snapshot: QuotaSnapshot, stale: Bool) { updateMenuBar() }
-    // Claude ring first; the Grok Bot ring appears once Grok Bot usage is known.
+    // Claude pill first. Grok Bot and Neon pills are added once that usage is known.
     private func updateMenuBar() {
         guard !menuBarHiddenForCapture else { return }
         if !BrimFeatures.enabled(.menuBarUsage), !showInTouchBar {
