@@ -1,0 +1,22 @@
+Sources/Brim/BrimFeatures.swift
+  h_a1b44e13987d4b 62,73
+Sources/Brim/CalendarViews.swift
+  h_a1b44e13987d4b 1-170
+Sources/Brim/CalendarWatch.swift
+  h_a1b44e13987d4b 101-109,113,166-215,222
+Sources/Brim/NowPlayingViews.swift
+  h_a1b44e13987d4b 4,13,28-30,39-41
+Sources/Brim/main.swift
+  h_a1b44e13987d4b 633,637,666,918,1153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bbceaa8e4327b034484368efd537a7bdb01c104b",
+  "prompts": {},
+  "humans": {
+    "h_a1b44e13987d4b": {
+      "author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
