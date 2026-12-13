@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-enum PanelTab { case usage, music, tasks }
+enum PanelTab { case usage, music, tasks, meetings }
 
 // Segmented section bar: words in Notch style, compact icons in Island style.
 struct PanelTabs: View {
@@ -10,6 +10,7 @@ struct PanelTabs: View {
     var tasksOverdue = false
     var showMusic = true
     var showTasks = true
+    var showMeetings = true
     var compact: Bool = false
     private let spring = Animation.spring(response: 0.35, dampingFraction: 0.86)
     var body: some View {
@@ -24,6 +25,9 @@ struct PanelTabs: View {
                     if showTasks {
                         iconSegment(.tasks, symbol: "checklist", help: "Tasks", dot: tasksOverdue ? .red : nil)
                     }
+                    if showMeetings {
+                        iconSegment(.meetings, symbol: "calendar", help: "Meetings")
+                    }
                 } else {
                     labelSegment(.usage, title: "Usage", help: "Usage limits")
                     if showMusic {
@@ -31,6 +35,9 @@ struct PanelTabs: View {
                     }
                     if showTasks {
                         labelSegment(.tasks, title: "Tasks", help: "Todoist and Reminders", dot: tasksOverdue ? .red : nil)
+                    }
+                    if showMeetings {
+                        labelSegment(.meetings, title: "Meetings", help: "Today's meetings")
                     }
                 }
             }
