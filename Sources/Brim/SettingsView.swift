@@ -15,6 +15,7 @@ protocol BrimSettingsDelegate: AnyObject {
     func setVoiceEngine(_ engine: String)
     func setDisplayMode(_ mode: String)
     func setHideMenuBarIcons(_ on: Bool)
+    func setMenuBarNumberStyle(_ style: String)
     func disconnectTodoist()
     func openURL(_ url: String)
     func quit()
@@ -29,6 +30,7 @@ protocol BrimSettingsDelegate: AnyObject {
     var touchBarAvailable: Bool { get }
     var displayMode: String { get }
     var hideMenuBarIcons: Bool { get }
+    var menuBarNumberStyle: String { get }
     var voiceSupported: Bool { get }
     var voiceEnabled: Bool { get }
     var voiceAI: Bool { get }
@@ -50,6 +52,7 @@ final class PanelSettingsStore: ObservableObject {
     @Published var voiceEngine = "whisper"
     @Published var displayMode = "menuBar"
     @Published var hideMenuBarIcons = false
+    @Published var menuBarNumberStyle = "standard"
     @Published var todoistConnected = false
     @Published var touchBarAvailable = false
     @Published var voiceSupported = false
@@ -76,6 +79,7 @@ final class PanelSettingsStore: ObservableObject {
         voiceEngine = delegate.voiceEngine
         displayMode = delegate.displayMode
         hideMenuBarIcons = delegate.hideMenuBarIcons
+        menuBarNumberStyle = delegate.menuBarNumberStyle
         todoistConnected = delegate.todoistConnected
         touchBarAvailable = delegate.touchBarAvailable
         voiceSupported = delegate.voiceSupported
@@ -97,6 +101,7 @@ final class PanelSettingsStore: ObservableObject {
     func applyVoiceEngine(_ engine: String) { apply { delegate?.setVoiceEngine(engine) } }
     func applyDisplayMode(_ mode: String) { apply { delegate?.setDisplayMode(mode) } }
     func applyHideMenuBarIcons(_ on: Bool) { apply { delegate?.setHideMenuBarIcons(on) } }
+    func applyMenuBarNumberStyle(_ style: String) { apply { delegate?.setMenuBarNumberStyle(style) } }
 }
 
 enum SettingsTab: String, CaseIterable, Hashable {
@@ -226,6 +231,10 @@ struct PanelSettingsView: View {
                     if store.displayMode == "menuBar" {
                         divider()
                         rowToggle("Hide icons", $store.hideMenuBarIcons) { store.applyHideMenuBarIcons($0) }
+                        if store.hideMenuBarIcons {
+                            divider()
+                            numberStylePicker
+                        }
                     }
                 }
             }
@@ -410,6 +419,15 @@ struct PanelSettingsView: View {
         miniSegment(selection: $store.displayMode,
                     options: [("Menu bar", "menuBar"), ("Touch Bar", "touchBar"), ("Simple", "touchBarSimple")],
                     action: { store.applyDisplayMode($0) })
+    }
+
+    private var numberStylePicker: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Numbers").font(.system(size: 10)).foregroundStyle(.secondary)
+            miniSegment(selection: $store.menuBarNumberStyle,
+                        options: [("Standard", "standard"), ("Roman", "roman")],
+                        action: { store.applyMenuBarNumberStyle($0) })
+        }
     }
 
     private func group(_ title: String?, @ViewBuilder content: () -> some View) -> some View {
