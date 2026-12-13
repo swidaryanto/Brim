@@ -1,0 +1,18 @@
+Sources/Brim/SettingsView.swift
+  h_a1b44e13987d4b 18,33,55,82,104,234-237,424-432
+Sources/Brim/main.swift
+  h_a1b44e13987d4b 174,186,188-202,204-205,208-212,271-272,278,288,1189-1196,1445,1449,1453,1458,1942,1957
+scripts/test-parser.swift
+  h_a1b44e13987d4b 98-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c9f2387c8d3e647b319c7aedd912f1d70f67ef97",
+  "prompts": {},
+  "humans": {
+    "h_a1b44e13987d4b": {
+      "author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
