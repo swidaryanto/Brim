@@ -95,3 +95,15 @@ assert(abs(split.you - 0.438702) < 1e-9 && abs(split.routines - 0.003952) < 1e-9
 assert(split.days.count == 7 && split.days[0].date == "2026-11-12" && abs(split.days[1].value - 0.349676) < 1e-9, "\(split.days)")
 assert(GrokBreakdown.parse([:]) == nil)
 print("Passed: Grok Bot split by source, daily bars, C/G letters")
+
+// Roman numerals for iconless menu bar pills.
+assert(romanNumeral(0) == "0" && romanNumeral(1) == "I" && romanNumeral(4) == "IV" && romanNumeral(9) == "IX")
+assert(romanNumeral(42) == "XLII" && romanNumeral(88) == "LXXXVIII" && romanNumeral(99) == "XCIX" && romanNumeral(100) == "C")
+assert(romanNumeral(-5) == "0" && romanNumeral(120) == "C")
+assert(pillNumberText(MenuRing(remaining: nil, stale: true, roman: true)) == "–")
+assert(pillNumberText(MenuRing(remaining: 67, stale: false, roman: true)) == "LXVII")
+assert(pillRomanFont().pointSize < pillFont().pointSize)
+let romanWide = menuBarImage(rings: [MenuRing(remaining: 88, stale: false, roman: true)])
+let romanShort = menuBarImage(rings: [MenuRing(remaining: 100, stale: false, roman: true)])
+assert(romanWide.isTemplate && romanWide.size.width >= romanShort.size.width && romanShort.size.width == pillWidth(MenuRing(remaining: 100, stale: false)))
+print("Passed: Roman numerals, smaller font, pill sizing")

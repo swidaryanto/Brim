@@ -172,6 +172,7 @@ struct MenuRing {
     let stale: Bool
     var letter: String? = nil
     var logo: NSImage? = nil      // coloured logo drawn inside the pill, left of the number
+    var roman: Bool = false
 }
 // Menu bar indicator: pills side by side (Claude, then Grok Bot, then Neon
 // once that usage is known), shaped like the macOS microphone indicator.
@@ -185,12 +186,33 @@ func menuBarImage(remaining: Int?, stale: Bool) -> NSImage {
 }
 // Sizes are for an 18 pt pill. A taller pill scales the type with it.
 func pillFont(_ scale: CGFloat = 1) -> NSFont { .monospacedDigitSystemFont(ofSize: 10 * scale, weight: .semibold) }
+func pillRomanFont(_ scale: CGFloat = 1) -> NSFont { .systemFont(ofSize: 8 * scale, weight: .semibold) }
 func pillLetterFont(_ scale: CGFloat = 1) -> NSFont { .systemFont(ofSize: 10 * scale, weight: .bold) }
+func romanNumeral(_ value: Int) -> String {
+    let clamped = max(0, min(100, value))
+    if clamped == 0 { return "0" }
+    let table = [(100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+    var n = clamped, out = ""
+    for (v, s) in table {
+        while n >= v { out += s; n -= v }
+    }
+    return out
+}
+func pillNumberText(_ ring: MenuRing) -> String {
+    guard let remaining = ring.remaining else { return "–" }
+    let clamped = max(0, min(100, remaining))
+    return ring.roman ? romanNumeral(clamped) : "\(clamped)"
+}
 func pillWidth(_ ring: MenuRing, scale: CGFloat = 1) -> CGFloat {
-    // Wide enough for "100" so the pill never changes size.
+    // Wide enough for "100" so the pill never changes size; Roman numerals
+    // expand only when wider than the standard pill.
     let letter = ring.logo.map { $0.size.width * scale + 4 * scale }
         ?? ring.letter.map { ($0 as NSString).size(withAttributes: [.font: pillLetterFont(scale)]).width + 3 * scale } ?? 0
-    return ceil(letter + ("100" as NSString).size(withAttributes: [.font: pillFont(scale)]).width + 11 * scale)
+    let baseWidth = ("100" as NSString).size(withAttributes: [.font: pillFont(scale)]).width
+    let textWidth = ring.roman
+        ? max(baseWidth, (pillNumberText(ring) as NSString).size(withAttributes: [.font: pillRomanFont(scale)]).width)
+        : baseWidth
+    return ceil(letter + textWidth + 11 * scale)
 }
 // No colour: a template image, so the menu bar tints it. A colour turns the
 // template off, because a template would draw grey.
@@ -250,13 +272,14 @@ private func drawPill(_ ring: MenuRing, in frame: NSRect, scale: CGFloat, color:
         color.withAlphaComponent(alpha).setStroke()
         path.stroke()
     }
-    let number = ring.remaining.map { "\(max(0, min(100, $0)))" } ?? "–"
+    let number = pillNumberText(ring)
+    let numberFont = ring.roman ? pillRomanFont(scale) : pillFont(scale)
     // Logo at the left inside the pill, number centred in the space after it.
     if let logo = ring.logo {
         let size = NSSize(width: logo.size.width * scale, height: logo.size.height * scale)
         let x = frame.minX + 5.5 * scale
         logo.draw(in: NSRect(x: x, y: frame.midY - size.height / 2, width: size.width, height: size.height), from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: true, hints: nil)
-        let digits = NSAttributedString(string: number, attributes: [.font: pillFont(scale), .foregroundColor: color.withAlphaComponent(alpha)])
+        let digits = NSAttributedString(string: number, attributes: [.font: numberFont, .foregroundColor: color.withAlphaComponent(alpha)])
         let rest = NSRect(x: x + size.width, y: frame.minY, width: frame.maxX - x - size.width - 2 * scale, height: frame.height)
         digits.draw(at: NSPoint(x: rest.midX - digits.size().width / 2, y: frame.midY - digits.size().height / 2))
         return
@@ -266,7 +289,7 @@ private func drawPill(_ ring: MenuRing, in frame: NSRect, scale: CGFloat, color:
     if let letter = ring.letter {
         text.append(NSAttributedString(string: letter + " ", attributes: [.font: pillLetterFont(scale), .foregroundColor: color.withAlphaComponent(0.6 * alpha)]))
     }
-    text.append(NSAttributedString(string: number, attributes: [.font: pillFont(scale), .foregroundColor: color.withAlphaComponent(alpha)]))
+    text.append(NSAttributedString(string: number, attributes: [.font: numberFont, .foregroundColor: color.withAlphaComponent(alpha)]))
     let size = text.size()
     text.draw(at: NSPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
 }
@@ -1166,6 +1189,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         applyDisplayMode()
         if panel.isVisible { positionPanel() }
     }
+    private static let hideMenuBarIconsKey = "hideMenuBarIcons"
+    private var menuBarIconsHidden: Bool { UserDefaults.standard.bool(forKey: Self.hideMenuBarIconsKey) }
+    private func setHideMenuBarIconsEnabled(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Self.hideMenuBarIconsKey)
+        updateMenuBar()
+    }
+    private static let menuBarNumberStyleKey = "menuBarNumberStyle"
+    private var menuBarNumberStyleValue: String {
+        UserDefaults.standard.string(forKey: Self.menuBarNumberStyleKey) == "roman" ? "roman" : "standard"
+    }
+    private func setMenuBarNumberStyleValue(_ style: String) {
+        UserDefaults.standard.set(style, forKey: Self.menuBarNumberStyleKey)
+        updateMenuBar()
+    }
     // Alerts are on by default; the choice is kept in preferences.
     private static let alertsKey = "usageAlerts", sentAlertsKey = "sentAlerts"
     private var alertsEnabled: Bool { UserDefaults.standard.object(forKey: Self.alertsKey) as? Bool ?? true }
@@ -1413,19 +1450,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             statusItem.button?.toolTip = "Open Brim"
             return
         }
+        let showIcons = !menuBarIconsHidden
+        let useRoman = menuBarIconsHidden && menuBarNumberStyleValue == "roman"
         let claude = model.snapshot?.menuRemaining
         // One-colour logos in a template image, so macOS draws the whole
         // indicator in the menu bar's own colour, like its system icons.
-        var rings = [MenuRing(remaining: claude, stale: model.stale || claude == nil, logo: claudeMascotImage(height: 8.5, template: true))]
+        var rings = [MenuRing(remaining: claude, stale: model.stale || claude == nil, logo: showIcons ? claudeMascotImage(height: 8.5, template: true) : nil, roman: useRoman)]
         var labels = [claude.map { "Claude, \($0) percent left in 5 hours" } ?? "Claude usage"]
         var tips = [model.error ?? ("Claude · " + (model.snapshot?.groups.flatMap { group in group.windows.map { "\($0.label): \($0.remaining)% left" } }.joined(separator: ", ") ?? "no data"))]
         if let grok = model.grok {
-            rings.append(MenuRing(remaining: grok.window.remaining, stale: grokStale, logo: grokMarkImage(size: 11)))
+            rings.append(MenuRing(remaining: grok.window.remaining, stale: grokStale, logo: showIcons ? grokMarkImage(size: 11) : nil, roman: useRoman))
             labels.append("Grok Bot, \(grok.window.remaining) percent left this week")
             tips.append(model.grokError.flatMap { grokStale ? $0 : nil } ?? "Grok Bot · Weekly: \(grok.window.remaining)% left. \(resetPhrase(grok.window)).")
         }
         if let gemini = model.gemini {
-            rings.append(MenuRing(remaining: gemini.window.remaining, stale: geminiStale, logo: antigravityImage(size: 12, color: false)))
+            rings.append(MenuRing(remaining: gemini.window.remaining, stale: geminiStale, logo: showIcons ? antigravityImage(size: 12, color: false) : nil, roman: useRoman))
             labels.append("Neon, \(gemini.window.remaining) percent left")
             tips.append(model.geminiError.flatMap { geminiStale ? $0 : nil } ?? "Neon · \(gemini.window.label): \(gemini.window.remaining)% left. \(resetPhrase(gemini.window)).")
         }
@@ -1908,6 +1947,8 @@ extension AppDelegate: BrimSettingsDelegate {
     func setVoiceAI(_ on: Bool) { voiceTyping.setAI(on) }
     func setVoiceEngine(_ engine: String) { voiceTyping.setEngine(engine) }
     func setDisplayMode(_ mode: String) { setDisplay(mode) }
+    func setHideMenuBarIcons(_ on: Bool) { setHideMenuBarIconsEnabled(on) }
+    func setMenuBarNumberStyle(_ style: String) { setMenuBarNumberStyleValue(style) }
     func disconnectTodoist() { todoist.disconnect() }
     func openURL(_ url: String) { if let link = URL(string: url) { NSWorkspace.shared.open(link) } }
     func quit() { NSApp.terminate(nil) }
@@ -1921,6 +1962,8 @@ extension AppDelegate: BrimSettingsDelegate {
     var todoistConnected: Bool { todoist.connected }
     var touchBarAvailable: Bool { PrivateTouchBar.isAvailable }
     var displayMode: String { display }
+    var hideMenuBarIcons: Bool { menuBarIconsHidden }
+    var menuBarNumberStyle: String { menuBarNumberStyleValue }
     var voiceSupported: Bool { VoiceTyping.supported }
     var voiceEnabled: Bool { voiceTyping.enabled }
     var voiceAI: Bool { voiceTyping.voice.useAI }
