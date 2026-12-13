@@ -294,7 +294,8 @@ func compactReset(_ window: QuotaWindow, now: Date = Date()) -> String {
     return date.formatted(.dateTime.month(.abbreviated).day())
 }
 
-// Short window badge: "5h", "Wk", or compact fallback.
+// Short window badge: "5h" or "Wk". Anything else uses the full label
+// ("Daily", "2 hours"). A day is not shortened to shortLabel's "day".
 func compactWindowTag(_ window: QuotaWindow) -> String {
     if window.seconds == 18000 || window.label.lowercased().hasPrefix("5 hour") { return "5h" }
     if window.seconds == 604800 || window.label.lowercased().hasPrefix("week") { return "Wk" }
