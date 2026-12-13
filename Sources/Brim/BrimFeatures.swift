@@ -59,7 +59,7 @@ enum BrimFeatures {
         case .music: return "Music"
         case .tasks: return "Tasks & due alerts"
         case .systemMoments: return "Battery, charging & Claude back"
-        case .meetings: return "Calendar meeting alerts"
+        case .meetings: return "Calendar meetings"
         case .volumeBrightness: return "Volume & brightness tab"
         }
     }
@@ -70,7 +70,7 @@ enum BrimFeatures {
         case .music: return "Now Playing tab and compact strip"
         case .tasks: return "Tasks tab and due-time alerts"
         case .systemMoments: return "Charging, low battery, Claude countdown"
-        case .meetings: return "Soon and start alerts for timed meetings"
+        case .meetings: return "Meetings tab and soon/start alerts"
         case .volumeBrightness: return "Replaces the large system HUD"
         }
     }

@@ -98,9 +98,19 @@ struct MeetingCandidate: Equatable {
     var joinURL: URL?
 }
 
+struct CalendarMeeting: Identifiable, Equatable {
+    var id: String
+    var title: String
+    var start: Date
+    var end: Date
+    var declined: Bool
+    var joinURL: URL?
+}
+
 final class CalendarWatch: ObservableObject {
     @Published private(set) var access: Access = .unknown
     @Published private(set) var calendars: [EKCalendar] = []
+    @Published private(set) var todayMeetings: [CalendarMeeting] = []
     var onSoon: (MeetingCandidate) -> Void = { _ in }
     var onNow: (MeetingCandidate) -> Void = { _ in }
 
@@ -153,12 +163,63 @@ final class CalendarWatch: ObservableObject {
         tick()
     }
 
+    func refresh() {
+        let status = EKEventStore.authorizationStatus(for: .event)
+        switch status {
+        case .fullAccess, .authorized:
+            if access != .granted { grant(); return }
+            calendars = store.calendars(for: .event)
+            refreshToday()
+            tick()
+        case .denied, .restricted, .writeOnly:
+            access = .denied
+            todayMeetings = []
+        default:
+            access = .unknown
+            todayMeetings = []
+            if Self.canAsk { requestAccess() }
+        }
+    }
+
+    func refreshToday(now: Date = Date()) {
+        guard access == .granted else { todayMeetings = []; return }
+        let cal = Calendar.current
+        let startOfDay = cal.startOfDay(for: now)
+        guard let endOfDay = cal.date(byAdding: .day, value: 1, to: startOfDay) else { return }
+        let predicates = calendarPredicates(from: startOfDay, to: endOfDay)
+        var events: [EKEvent] = []
+        for predicate in predicates { events.append(contentsOf: store.events(matching: predicate)) }
+        let allow = MeetingSettings.calendarAllowlist
+        let maxDuration = MeetingSettings.maxDurationHours * 3600
+        let items: [CalendarMeeting] = uniqueEvents(events).compactMap { event in
+            guard !event.isAllDay else { return nil }
+            let title = event.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !title.isEmpty else { return nil }
+            guard let start = event.startDate, let end = event.endDate else { return nil }
+            guard start >= startOfDay, start < endOfDay else { return nil }
+            let duration = end.timeIntervalSince(start)
+            guard duration > 0, duration < maxDuration else { return nil }
+            if !allow.isEmpty, let id = event.calendar?.calendarIdentifier, !allow.contains(id) { return nil }
+            let id = event.eventIdentifier ?? event.calendarItemIdentifier
+            let key = MeetingSettings.instanceKey(eventID: id, start: start)
+            let isDeclined = declined(event) || event.status == .canceled
+            return CalendarMeeting(id: key, title: title, start: start, end: end,
+                                   declined: isDeclined, joinURL: Self.meetURL(from: event))
+        }
+        todayMeetings = items.sorted {
+            if $0.start != $1.start { return $0.start < $1.start }
+            if $0.end != $1.end { return $0.end < $1.end }
+            return $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+        }
+    }
+
     func tick() {
         guard BrimFeatures.enabled(.meetings) else { return }
         guard access == .granted else {
             taskLog("meetings tick skipped access=\(access)")
             return
         }
+        refreshToday()
         let now = Date()
         checkSince = now
         let lead = TimeInterval(MeetingSettings.leadMinutes * 60)

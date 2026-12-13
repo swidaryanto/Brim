@@ -630,10 +630,11 @@ struct QuotaPanel: View {
             } else {
             // Section bar on the left, refresh and settings on the right of the same row.
             HStack(spacing: 6) {
-                if BrimFeatures.enabled(.music) || BrimFeatures.enabled(.tasks) {
+                if BrimFeatures.enabled(.music) || BrimFeatures.enabled(.tasks) || BrimFeatures.enabled(.meetings) {
                     PanelTabs(selection: $model.tab, musicPlaying: player.playing,
                               tasksOverdue: todoist.overdueCount + reminders.tasks.filter { $0.overdue() }.count > 0,
                               showMusic: BrimFeatures.enabled(.music), showTasks: BrimFeatures.enabled(.tasks),
+                              showMeetings: BrimFeatures.enabled(.meetings),
                               compact: model.islandStyle)
                 }
                 if model.tab == .usage {
@@ -662,6 +663,7 @@ struct QuotaPanel: View {
             .padding(.top, -12).padding(.bottom, -6)
             if model.tab == .music, BrimFeatures.enabled(.music) { MusicPlayerView(player: player) }
             else if model.tab == .tasks, BrimFeatures.enabled(.tasks) { TasksView(todoist: todoist, reminders: reminders) }
+            else if model.tab == .meetings, BrimFeatures.enabled(.meetings) { MeetingsView(meetings: meetings) }
             else { Group {
             VStack(spacing: 9) {
                 if let windows = model.snapshot?.groups.first?.windows, !windows.isEmpty {
@@ -913,7 +915,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 if moment.meetingPhase == .soon, let key = moment.meetingKey { MeetingSettings.markJoined(key) }
                 return
             }
-            self?.model.tab = moment.task != nil ? .tasks : .usage
+            self?.model.tab = moment.task != nil ? .tasks : (moment.meetingKey != nil ? .meetings : .usage)
             self?.showPanel()
         }
         island.onClosed = { [weak self] in self?.updateCompact() }
@@ -1148,6 +1150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private func normalizePanelTab() {
         if model.tab == .music, !BrimFeatures.enabled(.music) { model.tab = .usage }
         if model.tab == .tasks, !BrimFeatures.enabled(.tasks) { model.tab = .usage }
+        if model.tab == .meetings, !BrimFeatures.enabled(.meetings) { model.tab = .usage }
     }
     private func applyScreenShareStealth() {
         let shared = CaptureStealth.shared.screenIsShared
