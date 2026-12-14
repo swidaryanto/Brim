@@ -386,6 +386,8 @@ struct PanelSettingsView: View {
             linkRow("Open Grok Bot billing", url: "https://cursor.com/v2/billing?host=desktop")
             divider()
             linkRow("Open Gemini / Antigravity", url: "https://antigravity.google/")
+            divider()
+            linkRow("Open Codex usage", url: "https://chatgpt.com/codex/settings/usage")
             if store.todoistConnected {
                 divider()
                 Button(action: { store.delegate?.disconnectTodoist(); store.todoistConnected = false }) {

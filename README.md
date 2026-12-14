@@ -11,7 +11,7 @@
 <p align="center"><img src="docs/menubar.png" alt="Menu bar pills with the Claude mascot and Grok Bot mark" width="460"></p>
 
 - **Menu bar pills:** one per service, shaped like the macOS microphone indicator, filling with the % left. They fade when the numbers are old.
-- **Notch panel:** click a pill and a black panel springs out of the notch (or the top of the screen on Macs without one). It shows Claude's 5-hour % left, Grok Bot's weekly % left, and Gemini Neon (Antigravity / T3) % left with reset times. **Details** adds Claude's other limits, your Claude Code activity, and where Grok Bot's week went.
+- **Notch panel:** click a pill and a black panel springs out of the notch (or the top of the screen on Macs without one). It shows Claude's 5-hour % left, Grok Bot's weekly % left, Gemini Neon (Antigravity / T3) % left, and Codex's 5-hour % left with reset times. **Details** adds Claude's other limits, your Claude Code activity, where Grok Bot's week went, and Codex's weekly / extra limits.
 - **Alerts:** a notification at 80% and 95% used, once per reset period.
 - **Claude countdown:** when a Claude limit is used up, a small tab counts down to the reset ("Claude back in 12m"), then pops "Claude is back".
 
@@ -63,6 +63,7 @@
 - **Claude:** Claude Code signed in with a Claude subscription (Pro, Max, Team or Enterprise).
 - **Grok Bot:** the Grok Bot app signed in. Either service works on its own.
 - **Neon (Gemini):** Antigravity or T3 signed in with Google (Keychain item `gemini` / `antigravity`). Optional; hides when missing.
+- **Codex:** OpenAI Codex CLI signed in with ChatGPT (`~/.codex/auth.json`). Optional; hides when missing.
 - **Voice typing:** macOS 26 or newer. For Whisper, `cmake` (`brew install cmake`); the installer builds whisper.cpp and downloads its small model (about 470 MB) once. Without it, Brim uses Apple's speech recognition.
 - **Touch Bar mode:** a MacBook Pro with a Touch Bar.
 
@@ -111,7 +112,7 @@ With calendar alerts on: **Remind before start** (5 min, 10 min or 15 min), **Sh
 
 **More**
 
-- **Open Claude usage**, **Open Grok Bot billing**, **Open Gemini / Antigravity**, **Disconnect Todoist** (when connected), **Quit Brim**.
+- **Open Claude usage**, **Open Grok Bot billing**, **Open Gemini / Antigravity**, **Open Codex usage**, **Disconnect Todoist** (when connected), **Quit Brim**.
 
 To connect **Todoist**, open the **Tasks** tab, click **Open Todoist settings**, copy your API token there, and click **Paste token**. To show **Reminders**, click **Show Reminders** in the same tab.
 
@@ -136,6 +137,7 @@ For voice typing, turn off Apple's own Dictation shortcut (System Settings → K
 | Your Claude Code login | `api.anthropic.com` (usage only) | When Claude Code's own saved numbers are over 5 minutes old |
 | Your Cursor login | `api2.cursor.sh` (usage only) | Grok Bot usage, at most every 5 minutes |
 | Your Antigravity Google login | `daily-cloudcode-pa.googleapis.com` (usage only) | Neon / Gemini quota, at most every 5 minutes |
+| Your Codex CLI login | `chatgpt.com/backend-api/wham/usage` (usage only) | Codex usage, at most every 5 minutes |
 | Your Todoist token | `api.todoist.com` | Only if you connect Todoist |
 | Song title, artist and length | `lrclib.net` | Once per song, if lyrics are on |
 | Your voice | Apple's servers | Only with **Speech: Apple server** |
@@ -159,9 +161,13 @@ Neon uses the Antigravity Google login in Keychain service `gemini`, account `an
 
 If the refresh token itself is revoked, Brim shows the last numbers faded and asks you to open Antigravity or T3 with Gemini again. Only the usage numbers are cached.
 
+**Codex**
+
+Codex uses the ChatGPT login saved by the Codex CLI in `~/.codex/auth.json` (or `$CODEX_HOME/auth.json`). Brim reads it directly and calls `https://chatgpt.com/backend-api/wham/usage` (with `ChatGPT-Account-Id` when present). The token is read-only — never refreshed, logged or stored — and only the plan name and rate-limit windows are cached.
+
 ## Limitations
 
-Brim is an unofficial tool, not affiliated with Anthropic, xAI, Anysphere, Google, Todoist or LRCLIB. The usage endpoints are undocumented and may change or rate-limit. Brim shows plan usage percentages, not costs.
+Brim is an unofficial tool, not affiliated with Anthropic, xAI, Anysphere, Google, OpenAI, Todoist or LRCLIB. The usage endpoints are undocumented and may change or rate-limit. Brim shows plan usage percentages, not costs.
 
 Some features use private macOS frameworks (DFRFoundation and DisplayServices for the Touch Bar; MediaRemote, through a small helper run by `/usr/bin/perl`, for Now Playing), as Pock and MTMR do. They work on current macOS but may break after an update.
 
@@ -173,6 +179,7 @@ Lyrics depend on LRCLIB having the song; without synced lyrics the music tab sho
 swift build -c release   # with Command Line Tools on macOS 27, prefix SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk
 zsh scripts/test-parser.sh
 zsh scripts/test-gemini.sh     # Neon bucket choice and the 5-hour vs weekly window
+zsh scripts/test-codex.sh      # Codex plan names, windows, clamping and extra limits
 zsh scripts/test-panel.sh
 zsh scripts/test-insights.sh
 zsh scripts/test-reminders.sh

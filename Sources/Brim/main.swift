@@ -119,7 +119,50 @@ struct GeminiUsage {
         if let neon = buckets.first(where: {
             (($0["modelId"] as? String) ?? "").localizedCaseInsensitiveContains("neon")
         }) { return neon }
-        return buckets.first(where: { (($0["modelId"] as? String) ?? "").hasPrefix("gemini-4-") })
+        if let g4 = buckets.first(where: { (($0["modelId"] as? String) ?? "").hasPrefix("gemini-4-") }) {
+            return g4
+        }
+        if let g3Pro = buckets.first(where: { (($0["modelId"] as? String) ?? "").hasPrefix("gemini-3.1-pro") }) {
+            return g3Pro
+        }
+        return buckets.first(where: { (($0["modelId"] as? String) ?? "").hasPrefix("gemini-3-") })
+    }
+}
+// OpenAI Codex usage from ChatGPT's wham/usage endpoint.
+// Windows report used_percent (0-100), limit_window_seconds, and reset_at.
+struct CodexUsage {
+    let plan: String
+    let groups: [QuotaGroup]
+    var window: QuotaWindow { groups[0].windows[0] }
+    static func planName(_ raw: String?) -> String {
+        guard let raw, !raw.isEmpty else { return "Codex" }
+        return ["prolite": "Pro · 5×", "pro": "Pro", "plus": "Plus", "team": "Team", "enterprise": "Enterprise", "free": "Free"][raw.lowercased()] ?? raw.capitalized
+    }
+    static func parse(_ json: [String: Any], now: Date = Date()) -> CodexUsage? {
+        func windows(_ raw: Any?) -> [QuotaWindow] {
+            guard let rate = raw as? [String: Any] else { return [] }
+            return ["primary_window", "secondary_window"].compactMap { key in
+                guard let value = rate[key] as? [String: Any],
+                      let used = (value["used_percent"] as? NSNumber)?.doubleValue, used.isFinite else { return nil }
+                let seconds = (value["limit_window_seconds"] as? NSNumber)?.intValue ?? 0
+                let reset = (value["reset_at"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
+                    ?? (value["reset_after_seconds"] as? NSNumber).map { now.addingTimeInterval($0.doubleValue) }
+                return QuotaWindow(seconds: seconds, used: Int(max(0, min(100, used.rounded()))), reset: reset)
+            }.sorted { $0.seconds < $1.seconds }
+        }
+        let primary = windows(json["rate_limit"])
+        var groups: [QuotaGroup] = []
+        if !primary.isEmpty {
+            groups.append(QuotaGroup(name: "General usage", windows: primary))
+        }
+        for extra in json["additional_rate_limits"] as? [[String: Any]] ?? [] {
+            let extraWindows = windows(extra["rate_limit"])
+            if !extraWindows.isEmpty {
+                groups.append(QuotaGroup(name: extra["limit_name"] as? String ?? "Additional usage", windows: extraWindows))
+            }
+        }
+        guard !groups.isEmpty else { return nil }
+        return CodexUsage(plan: planName(json["plan_type"] as? String), groups: groups)
     }
 }
 // Grok Bot's share of the weekly limit by source (GetGrokBotUsageBreakdown).
@@ -166,7 +209,7 @@ struct GrokBreakdown {
     }
 }
 // One menu-bar pill: % left, faded when the numbers are stale, with an
-// optional logo or letter. Claude, Grok Bot and Neon each get their own.
+// optional logo or letter. Claude, Grok Bot, Neon and Codex each get their own.
 struct MenuRing {
     let remaining: Int?
     let stale: Bool
@@ -174,8 +217,8 @@ struct MenuRing {
     var logo: NSImage? = nil      // coloured logo drawn inside the pill, left of the number
     var roman: Bool = false
 }
-// Menu bar indicator: pills side by side (Claude, then Grok Bot, then Neon
-// once that usage is known), shaped like the macOS microphone indicator.
+// Menu bar indicator: pills side by side (Claude, then Grok Bot, Neon and
+// Codex once each usage is known), shaped like the macOS microphone indicator.
 // Each pill's outline lights up clockwise from the top centre by the % left.
 // The live pills draw a one-colour logo beside the number; a letter such as
 // "C 86" is only the fallback when no logo is set. Drawn as a template image
@@ -368,6 +411,10 @@ final class QuotaModel: ObservableObject {
     @Published var geminiUpdated: Date?
     @Published var geminiError: String?
     @Published var geminiLoading = false
+    @Published var codex: CodexUsage?
+    @Published var codexUpdated: Date?
+    @Published var codexError: String?
+    @Published var codexLoading = false
     // Height of the notch (or menu bar) the panel hangs below.
     @Published var topInset: CGFloat = 32
     @Published var notchWidth: CGFloat = 185
@@ -412,14 +459,15 @@ final class QuotaModel: ObservableObject {
     // Black space inside a grown shape kept clear above its content: the
     // notch itself when there is one, else just a little.
     var headroom: CGFloat { islandStyle ? 0 : (hasNotch ? topInset : 6) }
-    // Grok Bot numbers over 30 minutes old are shown faded.
+    // Grok Bot, Neon and Codex numbers over 30 minutes old are shown faded.
     var grokStale: Bool { grokUpdated.map { Date().timeIntervalSince($0) > 1800 } ?? true }
     var geminiStale: Bool { geminiUpdated.map { Date().timeIntervalSince($0) > 1800 } ?? true }
-    // Claude, plus Grok Bot and Neon when they have numbers or an error.
+    var codexStale: Bool { codexUpdated.map { Date().timeIntervalSince($0) > 1800 } ?? true }
+    // Claude, plus Grok Bot, Neon and Codex when they have numbers or an error.
     // Unused for layout: the panel width stays fixed and the rows are
     // stacked, not side-by-side columns.
     var usageColumns: Int {
-        1 + (grok != nil || grokError != nil ? 1 : 0) + (gemini != nil || geminiError != nil ? 1 : 0)
+        1 + (grok != nil || grokError != nil ? 1 : 0) + (gemini != nil || geminiError != nil ? 1 : 0) + (codex != nil || codexError != nil ? 1 : 0)
     }
 }
 
@@ -476,6 +524,7 @@ struct ClaudeMascot: View {
 // Grok Bot mark for the panel: a filled circle with two slanted eyes cut
 // out, drawn in code in the text colour so it suits light and dark mode.
 struct GrokMark: View {
+    static let green = Color(red: 0x3F / 255, green: 0xCC / 255, blue: 0x9E / 255)
     var size: CGFloat = 20
     var body: some View {
         Canvas { context, canvas in
@@ -499,6 +548,17 @@ struct NeonMark: View {
             .frame(width: size, height: size)
             .frame(width: 18, height: 20)
             .accessibilityLabel("Antigravity")
+    }
+}
+
+// Codex row mark: the OpenAI blossom logo, drawn white.
+struct CodexMark: View {
+    var size: CGFloat = 15
+    var body: some View {
+        Image(nsImage: codexMarkImage(size: size, tint: .white))
+            .frame(width: size, height: size)
+            .frame(width: 18, height: 20)
+            .accessibilityLabel("Codex")
     }
 }
 
@@ -694,7 +754,7 @@ struct QuotaPanel: View {
                         name: "Grok",
                         plan: grok.plan,
                         window: grok.window,
-                        barColor: Color.white.opacity(0.88),
+                        barColor: GrokMark.green,
                         stale: model.grokStale
                     ) { GrokMark(size: 13) }
                 } else if let error = model.grokError {
@@ -711,6 +771,17 @@ struct QuotaPanel: View {
                 } else if let error = model.geminiError {
                     errorRow(name: "Gemini", error: error) { NeonMark(size: 13) }
                 }
+                if let codex = model.codex {
+                    usageRow(
+                        name: "Codex",
+                        plan: codex.plan,
+                        window: codex.window,
+                        barColor: Color.white.opacity(0.88),
+                        stale: model.codexStale
+                    ) { CodexMark(size: 13) }
+                } else if let error = model.codexError {
+                    errorRow(name: "Codex", error: error) { CodexMark(size: 13) }
+                }
             }
             if model.snapshot != nil, let error = model.error {
                 Label(error, systemImage: "exclamationmark.circle").font(.system(size: 11)).foregroundStyle(.orange)
@@ -721,6 +792,10 @@ struct QuotaPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if model.gemini != nil, let error = model.geminiError, model.geminiStale {
+                Label(error, systemImage: "exclamationmark.circle").font(.system(size: 11)).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if model.codex != nil, let error = model.codexError, model.codexStale {
                 Label(error, systemImage: "exclamationmark.circle").font(.system(size: 11)).foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -817,6 +892,18 @@ struct QuotaPanel: View {
             return model.insightsLoading || model.insightsUpdated == nil ? "Loading…" : "No activity"
         }()
         let hasGrok = (model.grokBreakdown?.total ?? 0) > 0
+        let codexExtra: String? = {
+            guard let codex = model.codex else { return nil }
+            var parts: [String] = (codex.groups.first?.windows.dropFirst() ?? []).map { window in
+                let tag = compactWindowTag(window)
+                let reset = window.reset == nil ? "" : " · \(compactReset(window))"
+                return "\(tag) \(window.remaining)% left\(reset)"
+            }
+            parts += codex.groups.dropFirst().map { group in
+                "\(group.name) " + group.windows.map { "\($0.remaining)% left" }.joined(separator: "/")
+            }
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        }()
         return VStack(spacing: 0) {
             HStack(spacing: 6) {
                 ClaudeMascot(unit: 0.95).frame(width: 16, height: 12, alignment: .center)
@@ -834,6 +921,15 @@ struct QuotaPanel: View {
                     Spacer(minLength: 6)
                     Text("You \(percentText(breakdown.you)) · Bot \(percentText(breakdown.botToBot))")
                         .font(.system(size: 11, weight: .medium)).monospacedDigit().lineLimit(1)
+                }.padding(.vertical, 7)
+            }
+            if let codexExtra, let codex = model.codex {
+                Rectangle().fill(.primary.opacity(0.08)).frame(height: 0.5)
+                HStack(spacing: 6) {
+                    CodexMark(size: 11).frame(width: 16, height: 12, alignment: .center)
+                    Text(codexExtra).font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                    Spacer(minLength: 6)
+                    Text(codex.plan).font(.system(size: 11, weight: .medium)).lineLimit(1)
                 }.padding(.vertical, 7)
             }
         }
@@ -1090,6 +1186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         loadCachedUsage()
         loadCachedGrok()
         loadCachedGemini()
+        loadCachedCodex()
         NotificationCenter.default.addObserver(self, selector: #selector(screenChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self?.refresh() }
@@ -1135,6 +1232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if on, let snapshot = model.snapshot { checkAlerts(snapshot) }
         if on, let grok = model.grok { checkAlerts([grok.window], service: "Grok Bot", prefix: "grok-") }
         if on, let gemini = model.gemini { checkAlerts([gemini.window], service: "Neon", prefix: "gemini-") }
+        if on, let codex = model.codex { checkAlerts(codex.groups.flatMap(\.windows), service: "Codex", prefix: "codex-") }
     }
     @objc private func modulesDidChange() {
         normalizePanelTab()
@@ -1220,7 +1318,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private func checkAlerts(_ windows: [QuotaWindow], service: String, prefix: String) {
         guard alertsEnabled, canNotify else { return }
         var sent = UserDefaults.standard.dictionary(forKey: Self.sentAlertsKey) as? [String: Int] ?? [:]
-        let mine = sent.filter { $0.key.hasPrefix(prefix) && (prefix.isEmpty ? !$0.key.hasPrefix("grok-") : true) }
+        let mine = sent.filter {
+            prefix.isEmpty ? (!$0.key.hasPrefix("grok-") && !$0.key.hasPrefix("gemini-") && !$0.key.hasPrefix("codex-")) : $0.key.hasPrefix(prefix)
+        }
             .reduce(into: [String: Int]()) { $0[String($1.key.dropFirst(prefix.count))] = $1.value }
         for alert in dueAlerts(windows, sent: mine) {
             sent[prefix + alert.key] = alert.threshold
@@ -1471,11 +1571,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             labels.append("Neon, \(gemini.window.remaining) percent left")
             tips.append(model.geminiError.flatMap { geminiStale ? $0 : nil } ?? "Neon · \(gemini.window.label): \(gemini.window.remaining)% left. \(resetPhrase(gemini.window)).")
         }
+        if let codex = model.codex {
+            rings.append(MenuRing(remaining: codex.window.remaining, stale: codexStale, logo: showIcons ? codexMarkImage(size: 12) : nil, roman: useRoman))
+            labels.append("Codex, \(codex.window.remaining) percent left")
+            let summary = codex.groups.flatMap { group in group.windows.map { "\($0.label): \($0.remaining)% left" } }.joined(separator: ", ")
+            tips.append(model.codexError.flatMap { codexStale ? $0 : nil } ?? "Codex · \(summary)")
+        }
         statusItem.button?.image = menuBarImage(rings: rings)
         if showInTouchBar {
             usageBar.update(claude: model.snapshot?.groups.first?.windows.first, claudeStale: model.stale || claude == nil,
                             grok: model.grok?.window, grokStale: grokStale,
-                            gemini: model.gemini?.window, geminiStale: geminiStale)
+                            gemini: model.gemini?.window, geminiStale: geminiStale,
+                            codex: model.codex?.window, codexStale: codexStale)
         }
         statusItem.button?.setAccessibilityLabel(labels.joined(separator: "; "))
         statusItem.button?.toolTip = tips.joined(separator: "\n")
@@ -1518,6 +1625,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         refreshInsights()
         refreshGrok(force: force)
         refreshGemini(force: force)
+        refreshCodex(force: force)
         guard !model.loading else { return }
         // 1. Newer numbers from Claude Code's own copy: free, no request.
         if let local = Self.readClaudeCodeUsage(), local.date > (model.updated ?? .distantPast) {
@@ -1561,11 +1669,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         model.stale = true
         updateMenuBar()
     }
-    // Grok Bot: numbers older than 30 minutes are shown faded.
+    // Grok Bot, Neon and Codex: numbers older than 30 minutes are shown faded.
     private static let grokCacheKey = "lastGrokUsage"
     private static let geminiCacheKey = "lastGeminiUsage"
+    private static let codexCacheKey = "lastCodexUsage"
     private var grokStale: Bool { model.grokStale }
     private var geminiStale: Bool { model.geminiStale }
+    private var codexStale: Bool { model.codexStale }
     // Usage numbers only are kept (never the login), so a restart shows them.
     private func applyGrok(json data: Data, breakdown: Data?, date: Date) {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -1704,10 +1814,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
     }
     private struct GeminiSession {
+        var account: String
         var blob: [String: Any]
         var access: String?
         var refresh: String?
         var expiry: Date?
+        var canRefresh: Bool { account == "antigravity" }
         var needsRefresh: Bool {
             guard let access, !access.isEmpty else { return true }
             // Refresh a minute early so a slow quota call doesn't race expiry.
@@ -1715,20 +1827,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return expiry.timeIntervalSinceNow < 60
         }
     }
-    private static func readGeminiSession() throws -> GeminiSession {
+    private static func readGeminiKeychain(account: String) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-        process.arguments = ["find-generic-password", "-s", "gemini", "-a", "antigravity", "-w"]
+        process.arguments = ["find-generic-password", "-s", "gemini", "-a", account, "-w"]
         let output = Pipe()
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
-        guard (try? process.run()) != nil else { throw failure("Open Antigravity or T3 with Gemini to sign in.") }
+        guard (try? process.run()) != nil else { return nil }
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         guard process.terminationStatus == 0,
-              let raw = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+              let raw = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else { return nil }
+        return raw
+    }
+    private static func readGeminiSession() throws -> GeminiSession {
+        // Antigravity migrated its Keychain account from `antigravity` to `antigravity-unified`.
+        guard let found = ["antigravity", "antigravity-unified"].lazy.compactMap({ account in
+            readGeminiKeychain(account: account).map { (account, $0) }
+        }).first else {
             throw failure("Open Antigravity or T3 with Gemini to sign in.")
         }
+        let (account, raw) = found
         // Antigravity stores go-keyring-base64:<json with token.access_token>.
         let payload: Data
         if raw.hasPrefix("go-keyring-base64:"), let decoded = Data(base64Encoded: String(raw.dropFirst("go-keyring-base64:".count))) {
@@ -1745,7 +1866,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let access = (nested?["access_token"] as? String) ?? (json["access_token"] as? String)
         let refresh = (nested?["refresh_token"] as? String) ?? (json["refresh_token"] as? String)
         let expiryRaw = (nested?["expiry"] as? String) ?? (json["expiry"] as? String)
-        return GeminiSession(blob: json, access: access, refresh: refresh, expiry: parseClaudeDate(expiryRaw) ?? parseGeminiExpiry(expiryRaw))
+        return GeminiSession(account: account, blob: json, access: access, refresh: refresh, expiry: parseClaudeDate(expiryRaw) ?? parseGeminiExpiry(expiryRaw))
     }
     // Antigravity writes expiries like 2026-11-27T11:07:57.697144+07:00.
     private static func parseGeminiExpiry(_ raw: String?) -> Date? {
@@ -1756,10 +1877,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         formatter.formatOptions = [.withInternetDateTime]
         return formatter.date(from: raw)
     }
-    private static func geminiAccessToken() async throws -> String {
+    private static func geminiAccessToken() async throws -> (token: String, session: GeminiSession) {
         let session = try readGeminiSession()
-        if let access = session.access, !session.needsRefresh { return access }
-        return try await refreshGeminiAccess(session)
+        if let access = session.access, !session.needsRefresh { return (access, session) }
+        if session.canRefresh { return (try await refreshGeminiAccess(session), session) }
+        if let access = session.access, !access.isEmpty { return (access, session) }
+        throw failure("Gemini session expired. Open Antigravity or T3 with Gemini to sign in again.")
     }
     private static func refreshGeminiAccess(_ session: GeminiSession) async throws -> String {
         guard let refresh = session.refresh, !refresh.isEmpty else {
@@ -1833,9 +1956,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let short = name.replacingOccurrences(of: "Google AI ", with: "")
         return short.isEmpty ? name : short
     }
+    private static func fetchGeminiModelsFallback(token: String) async -> [String: Any]? {
+        var request = URLRequest(url: URL(string: "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels")!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.httpBody = Data("{}".utf8)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("antigravity", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let models = root["models"] as? [String: [String: Any]] else { return nil }
+        let buckets: [[String: Any]] = models.compactMap { modelId, info in
+            guard let quota = info["quotaInfo"] as? [String: Any],
+                  let remaining = quota["remainingFraction"] else { return nil }
+            var bucket: [String: Any] = ["modelId": modelId, "remainingFraction": remaining]
+            if let reset = quota["resetTime"] { bucket["resetTime"] = reset }
+            return bucket
+        }
+        let payload: [String: Any] = ["buckets": buckets]
+        return GeminiUsage.parse(payload) != nil ? payload : nil
+    }
     private static func fetchGemini() async -> Result<Data, Error> {
         do {
-            var token = try await geminiAccessToken()
+            let auth = try await geminiAccessToken()
+            var token = auth.token
+            let session = auth.session
             var request = URLRequest(url: URL(string: "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota")!)
             request.httpMethod = "POST"
             request.timeoutInterval = 20
@@ -1845,23 +1992,119 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             // Without this UA the quota API returns 403 (no valid license).
             request.setValue("antigravity", forHTTPHeaderField: "User-Agent")
             var (data, response) = try await URLSession.shared.data(for: request)
-            // Access token can still be rejected; force one refresh and retry.
-            if (response as? HTTPURLResponse)?.statusCode == 401 || (response as? HTTPURLResponse)?.statusCode == 403 {
-                let session = try readGeminiSession()
-                token = try await refreshGeminiAccess(session)
-                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-                (data, response) = try await URLSession.shared.data(for: request)
+            var status = (response as? HTTPURLResponse)?.statusCode
+            // Access token can still be rejected; force one refresh and retry for legacy sessions.
+            if (status == 401 || status == 403), session.canRefresh {
+                let latest = try readGeminiSession()
+                if latest.canRefresh {
+                    token = try await refreshGeminiAccess(latest)
+                    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                    (data, response) = try await URLSession.shared.data(for: request)
+                    status = (response as? HTTPURLResponse)?.statusCode
+                }
             }
-            switch (response as? HTTPURLResponse)?.statusCode {
-            case 200: break
-            case 401, 403: throw failure("Gemini session expired. Open Antigravity or T3 with Gemini to sign in again.")
-            default: throw failure("Could not refresh Neon usage. Try again shortly.")
+            var json: [String: Any]
+            if status == 200,
+               let parsed = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+               GeminiUsage.parse(parsed) != nil {
+                json = parsed
+            } else if status == 403, let fallback = await fetchGeminiModelsFallback(token: token) {
+                // Unified Antigravity sessions use fetchAvailableModels instead of retrieveUserQuota.
+                json = fallback
+            } else {
+                switch status {
+                case 401, 403: throw failure("Gemini session expired. Open Antigravity or T3 with Gemini to sign in again.")
+                case 200: throw failure("Could not read Neon usage.")
+                default: throw failure("Could not refresh Neon usage. Try again shortly.")
+                }
             }
-            guard var json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  GeminiUsage.parse(json) != nil else { throw failure("Could not read Neon usage.") }
             // Plan name rides along in the cached JSON; best effort.
             if let plan = await fetchGeminiPlan(token: token) { json["brimPlan"] = plan }
             return .success((try? JSONSerialization.data(withJSONObject: json)) ?? data)
+        } catch { return .failure(error) }
+    }
+    // OpenAI Codex uses the ChatGPT login saved by the Codex CLI in
+    // ~/.codex/auth.json (or $CODEX_HOME/auth.json). Read-only: never
+    // refreshed, logged or stored.
+    private struct CodexNotConfigured: Error {}
+    private func applyCodex(json data: Data, date: Date) {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let usage = CodexUsage.parse(json, now: date) else { return }
+        model.codex = usage
+        model.codexUpdated = date
+        model.codexError = nil
+        // Cache only plan and rate-limit windows (never email, account id or tokens).
+        let kept = json.filter { ["plan_type", "rate_limit", "additional_rate_limits"].contains($0.key) }
+        let cached = (try? JSONSerialization.data(withJSONObject: kept)) ?? data
+        UserDefaults.standard.set(["json": cached, "date": date], forKey: Self.codexCacheKey)
+        updateMenuBar()
+        checkAlerts(usage.groups.flatMap(\.windows), service: "Codex", prefix: "codex-")
+        if panel.isVisible { positionPanel() }
+    }
+    private func loadCachedCodex() {
+        guard let saved = UserDefaults.standard.dictionary(forKey: Self.codexCacheKey),
+              let data = saved["json"] as? Data, let date = saved["date"] as? Date else { return }
+        applyCodex(json: data, date: date)
+    }
+    private func refreshCodex(force: Bool) {
+        guard !model.codexLoading else { return }
+        let age = model.codexUpdated.map { Date().timeIntervalSince($0) } ?? .infinity
+        if age < 300 && !force { return }
+        model.codexLoading = true
+        Task { @MainActor [weak self] in
+            let result = await Self.fetchCodex()
+            guard let self else { return }
+            self.model.codexLoading = false
+            switch result {
+            case .success(let data): self.applyCodex(json: data, date: Date())
+            case .failure(let error):
+                if error is CodexNotConfigured && self.model.codex == nil {
+                    self.model.codexError = nil
+                } else {
+                    self.model.codexError = error.localizedDescription
+                    self.updateMenuBar()
+                }
+            }
+        }
+    }
+    private static var codexAuthURL: URL {
+        if let home = ProcessInfo.processInfo.environment["CODEX_HOME"], !home.isEmpty {
+            return URL(fileURLWithPath: home).appendingPathComponent("auth.json")
+        }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex/auth.json")
+    }
+    private static func readCodexLogin() throws -> (token: String, accountId: String?) {
+        let url = codexAuthURL
+        guard FileManager.default.fileExists(atPath: url.path) else { throw CodexNotConfigured() }
+        guard let data = try? Data(contentsOf: url),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let tokens = root["tokens"] as? [String: Any],
+              let token = tokens["access_token"] as? String, !token.isEmpty else {
+            throw failure("Run codex to sign in.")
+        }
+        let accountId = (tokens["account_id"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        return (token, accountId)
+    }
+    private static func fetchCodex() async -> Result<Data, Error> {
+        do {
+            let login = try readCodexLogin()
+            var request = URLRequest(url: URL(string: "https://chatgpt.com/backend-api/wham/usage")!)
+            request.timeoutInterval = 20
+            request.setValue("Bearer \(login.token)", forHTTPHeaderField: "Authorization")
+            if let accountId = login.accountId {
+                request.setValue(accountId, forHTTPHeaderField: "ChatGPT-Account-Id")
+            }
+            request.setValue("codex-cli", forHTTPHeaderField: "User-Agent")
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            switch (response as? HTTPURLResponse)?.statusCode {
+            case 200: break
+            case 401, 403: throw failure("Codex session expired. Run codex to sign in again.")
+            default: throw failure("Could not refresh Codex usage. Try again shortly.")
+            }
+            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  CodexUsage.parse(json) != nil else { throw failure("Could not read Codex usage.") }
+            return .success(data)
         } catch { return .failure(error) }
     }
     private func refreshInsights() {

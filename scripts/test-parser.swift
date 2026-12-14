@@ -86,6 +86,22 @@ assert(three.isTemplate && three.size.height == 22 && three.size.width > two.siz
 assert(alertText(used(82, seconds: 18000), service: "Neon", now: now).title == "Neon 5-hour limit: 82% used")
 print("Passed: Gemini Neon usage parse, three rings side by side")
 
+// Codex (OpenAI) usage parse and four rings side by side.
+let codex = CodexUsage.parse([
+    "plan_type": "plus",
+    "rate_limit": [
+        "primary_window": ["used_percent": 1, "limit_window_seconds": 18000, "reset_at": 1797237898],
+        "secondary_window": ["used_percent": 12, "limit_window_seconds": 604800, "reset_at": 1797824698],
+    ],
+])!
+assert(codex.plan == "Plus" && codex.window.remaining == 99 && codex.window.seconds == 18000)
+assert(codex.groups.count == 1 && codex.groups[0].windows.map(\.remaining) == [99, 88])
+assert(CodexUsage.parse([:]) == nil)
+let four = menuBarImage(rings: [MenuRing(remaining: 84, stale: false), MenuRing(remaining: 99, stale: false), MenuRing(remaining: 73, stale: false), MenuRing(remaining: 99, stale: false)])
+assert(four.isTemplate && four.size.height == 22 && four.size.width > three.size.width, "\(four.size)")
+assert(alertText(used(82, seconds: 18000), service: "Codex", now: now).title == "Codex 5-hour limit: 82% used")
+print("Passed: Codex usage parse, four rings side by side")
+
 let split = GrokBreakdown.parse(["weeklyLimitPpm": ["periodStartMs": "1794459187892", "bySource": [
     ["dayMs": "1794441600000", "source": "GROK_BOT_USAGE_SOURCE_USER", "ppm": 115356],
     ["dayMs": "1794441600000", "source": "GROK_BOT_USAGE_SOURCE_AUTOMATION", "ppm": 3952],
