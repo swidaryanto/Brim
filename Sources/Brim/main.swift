@@ -610,10 +610,11 @@ struct NotchPanelShape: Shape {
 }
 
 // Usage panel as a wide black tab under the notch. The usage tab stacks one
-// row each for Claude (its first window, usually 5 hours), Grok Bot's week
-// and Neon, with % left and a reset. Details, not those rows, adds Claude's
-// other limits, activity and Grok Bot's share. Always dark, so it blends
-// into the notch.
+// row each for Claude (its first window, usually 5 hours), Grok Bot's week,
+// Neon and Codex (its first window, usually 5 hours), with % left and a
+// reset. Details, not those rows, adds Claude's other limits and activity,
+// Grok Bot's share, and Codex's weekly and extra limits. Always dark, so it
+// blends into the notch.
 struct QuotaPanel: View {
     @ObservedObject var model: QuotaModel
     @ObservedObject var settings: PanelSettingsStore
@@ -705,7 +706,8 @@ struct QuotaPanel: View {
                     }
                     .disabled(model.loading).keyboardShortcut("r")
                     .help(model.loading ? "Syncing…" : model.updated.map { "Synced \($0.formatted(date: .omitted, time: .shortened)). Click to refresh." } ?? "Refresh usage")
-                    // Weekly, activity and Grok Bot breakdown stay hidden until asked for.
+                    // Claude's other limits, activity, Grok Bot's share and Codex's
+                    // weekly and extra limits stay hidden until asked for.
                     Button(action: {
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { model.showDetails.toggle() }
                     }) {
@@ -872,7 +874,8 @@ struct QuotaPanel: View {
             Spacer(minLength: 0)
         }
     }
-    // Details card: only non-redundant secondary info (Claude weekly + activity, Grok breakdown).
+    // Details card: only non-redundant secondary info (Claude weekly and
+    // activity, Grok Bot's share, Codex weekly and extra limits).
     private var infoLine: some View {
         let claudeExtra: String? = {
             var parts: [String] = (model.snapshot?.groups.first?.windows.dropFirst() ?? []).map { window in
@@ -1544,7 +1547,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         else { showPanel() }
     }
     private func showUsage(_ snapshot: QuotaSnapshot, stale: Bool) { updateMenuBar() }
-    // Claude pill first. Grok Bot and Neon pills are added once that usage is known.
+    // Claude pill first. Grok Bot, Neon and Codex pills are added once that usage is known.
     private func updateMenuBar() {
         guard !menuBarHiddenForCapture else { return }
         if !BrimFeatures.enabled(.menuBarUsage), !showInTouchBar {
