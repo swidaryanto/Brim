@@ -52,6 +52,13 @@ assert(alertText(used(95, seconds: 604800), now: now).title == "Claude weekly li
 print("Passed: alerts at 80/95%, once per period, jitter, new period, both windows")
 
 // Grok Bot weekly usage and the two-ring menu bar.
+let cliReport = #"{"status":"ok","period":"weekly","plan":"Premium","usedPercent":44.095,"resetsAt":"2026-12-17T04:53:07Z"}"#
+let cliStatus = GrokUsage.weeklyStatus(fromCLI: Data(cliReport.utf8))!
+let cliUsage = GrokUsage.parse(try! JSONSerialization.jsonObject(with: cliStatus) as! [String: Any])!
+assert(cliUsage.window.remaining == 56 && cliUsage.window.reset != nil && cliUsage.plan == "Premium")
+for invalid in ["weekly", "ok", "2026-12-17T04:53:07Z", "44.095"] {
+    assert(GrokUsage.weeklyStatus(fromCLI: Data(cliReport.replacingOccurrences(of: invalid, with: "invalid").utf8)) == nil)
+}
 let grok = GrokUsage.parse(["usagePercent": 67, "nextResetTimestampUtc": "2026-11-19T04:53:07.892Z", "grokPlanLabel": "Grok Bot Plan"])!
 assert(grok.plan == "Grok Bot Plan" && grok.window.remaining == 33 && grok.window.seconds == 604800)
 assert(grok.window.reset == ISO8601DateFormatter().date(from: "2026-11-19T04:53:07Z")!.addingTimeInterval(0.892))

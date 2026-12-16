@@ -135,7 +135,8 @@ For voice typing, turn off Apple's own Dictation shortcut (System Settings → K
 | What | Sent to | When |
 |---|---|---|
 | Your Claude Code login | `api.anthropic.com` (usage only) | When Claude Code's own saved numbers are over 5 minutes old |
-| Your Cursor login | `api2.cursor.sh` (usage only) | Grok Bot usage, at most every 5 minutes |
+| Your Cursor login | `api2.cursor.sh` (usage only) | Grok Bot weekly usage and breakdown |
+| Grok CLI plan usage | Local `grok usage --json` command using the CLI’s signed-in account | Weekly usage when the Cursor login is missing or rejected |
 | Your Antigravity Google login | `daily-cloudcode-pa.googleapis.com` (usage only) | Neon / Gemini quota, at most every 5 minutes |
 | Your Codex CLI login | `chatgpt.com/backend-api/wham/usage` (usage only) | Codex usage, at most every 5 minutes |
 | Your Todoist token | `api.todoist.com` | Only if you connect Todoist |
@@ -153,7 +154,9 @@ Voice is processed on your Mac by default: Apple's on-device recognizer for live
 
 **Grok Bot**
 
-Grok Bot shares the Cursor login saved in the Keychain item `cursor-access-token`. Brim reads it through `/usr/bin/security` and calls Cursor's dashboard service at `api2.cursor.sh` (`GetSandUsageStatus` for the weekly %, `GetGrokBotUsageBreakdown` for the split by source), the same calls the Grok Bot app makes for its Usage page.
+Brim first checks the Cursor dashboard at `api2.cursor.sh` using the legacy `cursor-access-token` Keychain item. If the item is missing or the dashboard returns HTTP 401 or 403, Brim runs `grok usage --json`. The CLI reports the weekly percentage and reset time for its active account. Use `grok whoami` to check which account it uses. The breakdown by source is available only through the dashboard.
+
+Brim checks every three minutes and skips automatic requests for readings less than five minutes old. Press ⌘R on the Usage tab to refresh immediately. If a refresh fails and the saved reading is over 30 minutes old, the Touch Bar shows a dash.
 
 **Neon (Gemini)**
 
