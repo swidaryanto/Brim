@@ -1601,7 +1601,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         statusItem.button?.image = menuBarImage(rings: rings)
         if showInTouchBar {
             usageBar.update(claude: model.snapshot?.groups.first?.windows.first, claudeStale: model.stale || claude == nil,
-                            grok: model.grok?.window, grokStale: grokStale,
+                            grok: model.grokError != nil && grokStale ? nil : model.grok?.window, grokStale: grokStale,
                             gemini: model.gemini?.window, geminiStale: geminiStale,
                             codex: model.codex?.window, codexStale: codexStale)
         }

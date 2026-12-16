@@ -343,6 +343,11 @@ func compactChipImage(logo: NSImage, window: QuotaWindow?, stale: Bool) -> NSIma
         logo.draw(in: NSRect(x: 0, y: (30 - logo.size.height) / 2, width: logo.size.width, height: logo.size.height),
                   from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: true, hints: nil)
         let frame = NSRect(x: logo.size.width + gap, y: (30 - gauge.height) / 2, width: gauge.width, height: gauge.height)
+        if window == nil {
+            touchBarInk().setFill()
+            NSBezierPath(rect: NSRect(x: frame.minX + 1, y: frame.midY - 1, width: 11, height: 2)).fill()
+            return true
+        }
         if light {
             // Light bar: just an outline on the bar's own background.
             let outline = NSBezierPath(roundedRect: frame.insetBy(dx: 0.75, dy: 0.75), xRadius: 4, yRadius: 4)
@@ -785,11 +790,10 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
             ? compactChipImage(logo: claudeMascotImage(height: 13), window: last.claude, stale: last.claudeStale)
             : usageChipImage(logo: claudeMascotImage(height: 12), window: last.claude, accent: Self.claudeOrange, stale: last.claudeStale)
         claudeButton.setAccessibilityLabel(last.claude.map { "Claude, \($0.remaining) percent left in 5 hours" } ?? "Claude usage")
-        grokButton.isHidden = last.grok == nil
         grokButton.image = simple
             ? compactChipImage(logo: grokAppIconImage(size: 21), window: last.grok, stale: last.grokStale)
             : usageChipImage(logo: grokAppIconImage(size: 20), window: last.grok, accent: Self.grokGreen, stale: last.grokStale)
-        grokButton.setAccessibilityLabel(last.grok.map { "Grok Bot, \($0.remaining) percent left this week" } ?? "Grok Bot usage")
+        grokButton.setAccessibilityLabel(last.grok.map { "Grok Bot, \($0.remaining) percent left this week" } ?? "Grok Bot usage unavailable")
         neonButton.isHidden = last.gemini == nil
         neonButton.image = simple
             ? compactChipImage(logo: antigravityImage(size: 15, color: true), window: last.gemini, stale: last.geminiStale)
