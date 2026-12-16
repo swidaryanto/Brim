@@ -1,0 +1,21 @@
+Sources/Brim/TouchBar.swift
+  s_f1c2f2f1028c57::t_8a0ba0a5901b55 346-350,796
+Sources/Brim/main.swift
+  s_f1c2f2f1028c57::t_8a0ba0a5901b55 1604
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fb01446a2e60647285f0d916f64757046042b68b",
+  "prompts": {},
+  "sessions": {
+    "s_f1c2f2f1028c57": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e77-097c-7f93-87f7-dff05d768c6f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": null
+    }
+  }
+}
