@@ -1,0 +1,21 @@
+scripts/test-parser.swift
+  s_f1c2f2f1028c57::t_8a0ba0a5901b55 55-61
+README.md
+  s_f1c2f2f1028c57::t_9aada3602905fc 138-139,157-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c0b88a832bafb389d5e9b81e8c2b4446b6062aec",
+  "prompts": {},
+  "sessions": {
+    "s_f1c2f2f1028c57": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e77-097c-7f93-87f7-dff05d768c6f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": null
+    }
+  }
+}
