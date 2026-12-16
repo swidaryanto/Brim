@@ -77,6 +77,24 @@ struct QuotaSnapshot {
 // Grok Bot weekly usage from Cursor's dashboard service
 // (GetSandUsageStatus). usagePercent is percent used, 0-100.
 struct GrokUsage {
+    // Normalize the CLI response before caching it. Session costs and other
+    // periods are not comparable to the weekly plan allowance.
+    static func weeklyStatus(fromCLI data: Data) -> Data? {
+        struct Report: Decodable {
+            let status, period, resetsAt: String
+            let plan: String?
+            let usedPercent: Double
+        }
+        guard let report = try? JSONDecoder().decode(Report.self, from: data),
+              report.status == "ok", report.period == "weekly",
+              report.usedPercent >= 0, parseClaudeDate(report.resetsAt) != nil else { return nil }
+        return try? JSONSerialization.data(withJSONObject: [
+            "cursorPlanName": report.plan ?? "Grok Bot",
+            "usagePercent": report.usedPercent,
+            "nextResetTimestampUtc": report.resetsAt
+        ])
+    }
+
     let plan: String
     let window: QuotaWindow
     static func parse(_ json: [String: Any]) -> GrokUsage? {
@@ -1689,6 +1707,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         var cache: [String: Any] = ["date": date]
         let kept = json.filter { ["usagePercent", "nextResetTimestampUtc", "grokPlanLabel", "cursorPlanName", "currentPeriodStart"].contains($0.key) }
         cache["json"] = try? JSONSerialization.data(withJSONObject: kept)
+        model.grokBreakdown = nil
         if let breakdown, let parsed = (try? JSONSerialization.jsonObject(with: breakdown) as? [String: Any]).flatMap({ GrokBreakdown.parse($0) }) {
             model.grokBreakdown = parsed
             cache["breakdown"] = breakdown
@@ -1720,8 +1739,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             }
         }
     }
-    // Grok Bot shares the Cursor login saved in the Keychain. Like the Claude
-    // login, it is only read: never refreshed, logged or stored.
+    // New Grok Bot sign-ins can leave the legacy Cursor login unchanged.
+    // Let Grok manage its own session when the dashboard rejects that login.
+    private static func grokCLIStatus() async throws -> Data {
+        try await Task.detached(priority: .utility) {
+            let home = FileManager.default.homeDirectoryForCurrentUser.path
+            let paths = [home + "/.local/bin/grok", home + "/.grok/bin/grok",
+                         "/opt/homebrew/bin/grok", "/usr/local/bin/grok"]
+            guard let path = paths.first(where: FileManager.default.isExecutableFile(atPath:)) else {
+                throw failure("Grok login unavailable. Install the Grok CLI or reconnect Cursor.")
+            }
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: path)
+            process.arguments = ["usage", "--json"]
+            let output = Pipe()
+            process.standardOutput = output
+            process.standardInput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            DispatchQueue.global().asyncAfter(deadline: .now() + 20) {
+                if process.isRunning { process.terminate() }
+            }
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else {
+                throw failure("Grok usage unavailable. Check your login with grok usage --json.")
+            }
+            guard let status = GrokUsage.weeklyStatus(fromCLI: data) else {
+                throw failure("Grok did not return a weekly usage reading.")
+            }
+            return status
+        }.value
+    }
     private static func readGrokToken() throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
@@ -1750,13 +1799,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
     private static func fetchGrok() async -> Result<(status: Data, breakdown: Data?), Error> {
         do {
-            let token = try readGrokToken()
+            guard let token = try? readGrokToken() else {
+                return .success((try await grokCLIStatus(), nil))
+            }
             // The split by source is extra; the weekly number works without it.
             async let split = try? URLSession.shared.data(for: grokRequest("GetGrokBotUsageBreakdown", token: token))
             let (data, response) = try await URLSession.shared.data(for: grokRequest("GetSandUsageStatus", token: token))
             switch (response as? HTTPURLResponse)?.statusCode {
             case 200: break
-            case 401, 403: throw failure("Grok Bot session expired. Open Grok Bot to sign in again.")
+            case 401, 403: return .success((try await grokCLIStatus(), nil))
             default: throw failure("Could not refresh Grok Bot usage. Try again shortly.")
             }
             guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
