@@ -280,10 +280,8 @@ enum SystemControls {
     }
 }
 
-// Touch Bar palette. The bar follows the system appearance: white ink on
-// the dark bar, near-black ink on the light one.
-func touchBarIsLight() -> Bool { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua }
-func touchBarInk() -> NSColor { touchBarIsLight() ? NSColor(white: 0.1, alpha: 1) : .white }
+// The physical Touch Bar stays dark even when the desktop uses Light Mode.
+let touchBarInk = NSColor.white
 let touchBarCyan = NSColor(red: 0.45, green: 0.86, blue: 0.98, alpha: 1)
 
 // A usage chip: logo, then "83%" with the reset time beside it and a thin
@@ -300,10 +298,10 @@ func usageChipImage(logo: NSImage, window: QuotaWindow?, accent: NSColor, stale:
         return date.formatted(.dateTime.day().month(.abbreviated))
     } ?? ""
     let remaining = window?.remaining ?? 100
-    let ink = touchBarInk()
+    let ink = touchBarInk
     let tint: NSColor = remaining <= 10 ? .systemRed : remaining <= 20 ? .systemOrange : ink
     let big: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .regular), .foregroundColor: tint]
-    let small: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .medium), .foregroundColor: ink.withAlphaComponent(0.55)]
+    let small: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .medium), .foregroundColor: ink.withAlphaComponent(0.75)]
     let percentSize = (percent as NSString).size(withAttributes: big), resetSize = (reset as NSString).size(withAttributes: small)
     let textWidth = max(44, ceil(percentSize.width + (reset.isEmpty ? 0 : 5 + resetSize.width)))
     let logoWidth = logo.size.width
@@ -329,14 +327,9 @@ func usageChipImage(logo: NSImage, window: QuotaWindow?, accent: NSColor, stale:
     return image
 }
 
-// A thin level meter in the usage chips' style, with no bezel. Sliding a
-// finger along it sets the level (0-1).
-// Simple style: the logo and a vertical gauge, like a battery standing up.
-// Dark bar: grey outline, cyan fill. Light bar: darker outline, deep blue fill. Fill for
-// the % left; amber at 20% left, red at 10%.
+// Simple style uses a cyan gauge, amber at 20% left and red at 10%.
 func compactChipImage(logo: NSImage, window: QuotaWindow?, stale: Bool) -> NSImage {
     let gauge = NSSize(width: 13, height: 25), gap: CGFloat = 8
-    let light = touchBarIsLight()
     let size = NSSize(width: logo.size.width + gap + gauge.width, height: 30)
     return NSImage(size: size, flipped: true) { _ in
         let alpha: CGFloat = stale ? 0.45 : 1
@@ -344,26 +337,16 @@ func compactChipImage(logo: NSImage, window: QuotaWindow?, stale: Bool) -> NSIma
                   from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: true, hints: nil)
         let frame = NSRect(x: logo.size.width + gap, y: (30 - gauge.height) / 2, width: gauge.width, height: gauge.height)
         if window == nil {
-            touchBarInk().setFill()
+            touchBarInk.setFill()
             NSBezierPath(rect: NSRect(x: frame.minX + 1, y: frame.midY - 1, width: 11, height: 2)).fill()
             return true
         }
-        if light {
-            // Light bar: just an outline on the bar's own background.
-            let outline = NSBezierPath(roundedRect: frame.insetBy(dx: 0.75, dy: 0.75), xRadius: 4, yRadius: 4)
-            outline.lineWidth = 1.5
-            NSColor(white: 0.45, alpha: alpha).setStroke()
-            outline.stroke()
-        } else {
-            let outline = NSBezierPath(roundedRect: frame.insetBy(dx: 0.75, dy: 0.75), xRadius: 4, yRadius: 4)
-            outline.lineWidth = 1.5
-            NSColor(white: 0.6, alpha: alpha).setStroke()
-            outline.stroke()
-        }
+        let outline = NSBezierPath(roundedRect: frame.insetBy(dx: 0.75, dy: 0.75), xRadius: 4, yRadius: 4)
+        outline.lineWidth = 1.5
+        NSColor(white: 0.6, alpha: alpha).setStroke()
+        outline.stroke()
         let remaining = max(0, min(100, window?.remaining ?? 0))
-        // On the light bar a deeper blue reads better against the pale background.
-        let blue = light ? NSColor(calibratedRed: 0.0, green: 0.40, blue: 0.80, alpha: 1) : touchBarCyan
-        let fill: NSColor = remaining <= 10 ? .systemRed : remaining <= 20 ? .systemOrange : blue
+        let fill: NSColor = remaining <= 10 ? .systemRed : remaining <= 20 ? .systemOrange : touchBarCyan
         let inner = frame.insetBy(dx: 3, dy: 3)
         if window != nil, remaining > 0 {
             let height = max(2, inner.height * CGFloat(remaining) / 100)
@@ -388,7 +371,7 @@ final class MeterView: NSView {
     override var intrinsicContentSize: NSSize { NSSize(width: width, height: 30) }
     override func draw(_ dirtyRect: NSRect) {
         let track = NSRect(x: 2, y: bounds.midY - 1.5, width: bounds.width - 4, height: 3)
-        let ink = touchBarInk()
+        let ink = touchBarInk
         ink.withAlphaComponent(0.18).setFill()
         NSBezierPath(roundedRect: track, xRadius: 1.5, yRadius: 1.5).fill()
         let fill = NSRect(x: track.minX, y: track.minY, width: max(3, track.width * CGFloat(max(0, min(1, value)))), height: 3)
@@ -726,8 +709,6 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     }
     private let playPause = PlayPauseView()
     private var clock: Timer?
-    private var tinted: [NSButton] = []
-    private var appearanceObservation: NSKeyValueObservation?
     private(set) var isShown = false
     private var minimized = false
     private var last: (claude: QuotaWindow?, claudeStale: Bool, grok: QuotaWindow?, grokStale: Bool, gemini: QuotaWindow?, geminiStale: Bool, codex: QuotaWindow?, codexStale: Bool) = (nil, true, nil, true, nil, true, nil, true)
@@ -752,22 +733,13 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.tick() }
         }
         volume.onChange = { SystemControls.volume = $0 }
-        applyAppearance()
-        // Light or dark bar: recolour text, icons and meters, redraw the chips.
-        appearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
-            DispatchQueue.main.async { self?.applyAppearance() }
-        }
+        playingLabel.textColor = touchBarInk.withAlphaComponent(0.85)
+        playPause.tint = touchBarInk
+        for control in [brightness, volume] { control.tint = touchBarInk }
+        redrawChips()
         bar.delegate = self
         bar.defaultItemIdentifiers = [Self.escID, .fixedSpaceSmall, Self.claudeID, Self.grokID, Self.neonID, Self.codexID, .flexibleSpace,
                                       Self.playingID, Self.mediaID, .fixedSpaceSmall, Self.volumeID, .fixedSpaceSmall, Self.brightnessID, .fixedSpaceSmall, Self.handBackID]
-    }
-    private func applyAppearance() {
-        let ink = touchBarInk()
-        playingLabel.textColor = ink.withAlphaComponent(0.7)
-        playPause.tint = ink
-        for button in tinted { button.contentTintColor = ink }
-        for control in [brightness, volume] { control.tint = ink }
-        redrawChips()
     }
     private static func plainButton() -> NSButton {
         let button = NSButton(title: "", target: nil, action: nil)
@@ -802,7 +774,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         codexButton.isHidden = last.codex == nil
         codexButton.image = simple
             ? compactChipImage(logo: codexMarkImage(size: 15, tint: .white), window: last.codex, stale: last.codexStale)
-            : usageChipImage(logo: codexMarkImage(size: 14, tint: .white), window: last.codex, accent: touchBarInk(), stale: last.codexStale)
+            : usageChipImage(logo: codexMarkImage(size: 14, tint: .white), window: last.codex, accent: touchBarInk, stale: last.codexStale)
         codexButton.setAccessibilityLabel(last.codex.map { "Codex, \($0.remaining) percent left" } ?? "Codex usage")
     }
     // Meters and what is playing, every 5 seconds while shown.
@@ -855,8 +827,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
             .withSymbolConfiguration(.init(pointSize: size, weight: .medium))!
         let button = NSButton(image: image, target: self, action: action)
         button.isBordered = false
-        button.contentTintColor = touchBarInk()
-        tinted.append(button)
+        button.contentTintColor = touchBarInk
         button.imagePosition = .imageOnly
         button.imageScaling = .scaleProportionallyDown
         // Full Touch Bar height with the symbol centred, so nothing is clipped.
@@ -894,6 +865,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
             item.view = icon("chevron.compact.right", #selector(handBack), label: "Show the app's Touch Bar")
         default: return nil
         }
+        item.view.appearance = NSAppearance(named: .darkAqua)
         return item
     }
 }
