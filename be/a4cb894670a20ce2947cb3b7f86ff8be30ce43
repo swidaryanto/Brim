@@ -1,0 +1,23 @@
+Sources/Brim/main.swift
+  s_f1c2f2f1028c57::t_e41559ee5faee0 389-393,732,900,903,917,932-942
+scripts/test-parser.swift
+  s_f1c2f2f1028c57::t_e41559ee5faee0 59-60
+README.md
+  s_f1c2f2f1028c57::t_e41559ee5faee0 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bea4cb894670a20ce2947cb3b7f86ff8be30ce43",
+  "prompts": {},
+  "sessions": {
+    "s_f1c2f2f1028c57": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e77-097c-7f93-87f7-dff05d768c6f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
