@@ -30,6 +30,23 @@ for mode in [NSAppearance.Name.aqua, .darkAqua, .aqua] {
         let chip = usageChipImage(logo: logo, window: quota, accent: .white, stale: false)
         assert(peak(chip, from: 21, to: 42) > 0.7, "Percentage too dark")
         assert(peak(chip, from: 50, to: Int(chip.size.width)) > 0.48, "Reset time too dark")
+        // At 58% the first dots should be bright and the last dots dim.
+        for vertical in [false, true] {
+            let image = vertical ? compactChipImage(logo: logo, window: quota, stale: false) : chip
+            let pixels = NSBitmapImageRep(data: image.tiffRepresentation!)!
+            let scale = pixels.pixelsHigh / 30
+            func alpha(_ x: Double, _ y: Double) -> CGFloat {
+                pixels.colorAt(x: Int(x * Double(scale)), y: Int(y * Double(scale)))!.alphaComponent
+            }
+            let first = vertical ? alpha(28.5, 21) : alpha(22.5, 23.5)
+            let last = vertical ? alpha(28.5, 8) : alpha(image.size.width - 1.5, 23.5)
+            if vertical {
+                assert(first > 0.8 && last < 0.1 && alpha(28.5, 17) > 0.8, "Continuous gauge fill")
+            } else {
+                assert(first > 0.8 && last > 0.1 && last < 0.3 && alpha(25, 23.5) < 0.1, "Dot contrast or spacing")
+            }
+        }
+        print("Passed: standard dots and simple vertical gauge")
         let compact = compactChipImage(logo: logo, window: nil, stale: true)
         assert(peak(compact, from: 22, to: 35) > 0.7, "Missing usage dash too dark")
         for (level, charging) in [(0, false), (16, false), (50, false), (75, true), (100, false)] {

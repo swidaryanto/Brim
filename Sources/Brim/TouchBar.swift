@@ -284,9 +284,28 @@ enum SystemControls {
 let touchBarInk = NSColor.white
 let touchBarCyan = NSColor(red: 0.45, green: 0.86, blue: 0.98, alpha: 1)
 
-// A usage chip: logo, then "83%" with the reset time beside it and a thin
-// meter below in the service's colour. The % turns amber at 20% left and
-// red at 10%.
+// Standard mode fills a row of dots from left to right.
+private func drawUsageDots(in frame: NSRect, remaining: Int, color: NSColor, alpha: CGFloat) {
+    let diameter = frame.height
+    let count = max(2, Int(frame.width / 5))
+    let step = (frame.width - diameter) / CGFloat(count - 1)
+    let lit = CGFloat(remaining) * CGFloat(count) / 100
+    for index in 0..<count {
+        let x = frame.minX + CGFloat(index) * step
+        let dot = NSBezierPath(ovalIn: NSRect(x: x, y: frame.minY, width: diameter, height: diameter))
+        let amount = min(1, max(0, lit - CGFloat(index)))
+        if amount < 1 {
+            touchBarInk.withAlphaComponent(0.22 * alpha).setFill()
+            dot.fill()
+        }
+        if amount > 0 {
+            color.withAlphaComponent(alpha * amount).setFill()
+            dot.fill()
+        }
+    }
+}
+
+// Percentage and reset time above a row of dots in the service's colour.
 func usageChipImage(logo: NSImage, window: QuotaWindow?, accent: NSColor, stale: Bool, now: Date = Date()) -> NSImage {
     let percent = window.map { "\($0.remaining)%" } ?? "–"
     // "14.09" today, "Wed 11.53" within 6 days, "26 Nov" further out (a
@@ -314,14 +333,8 @@ func usageChipImage(logo: NSImage, window: QuotaWindow?, accent: NSColor, stale:
         if !reset.isEmpty {
             (reset as NSString).draw(at: NSPoint(x: x + percentSize.width + 5, y: 4 + percentSize.height - resetSize.height - 1), withAttributes: small)
         }
-        let track = NSRect(x: x, y: 22, width: textWidth, height: 3)
-        ink.withAlphaComponent(0.18 * alpha).setFill()
-        NSBezierPath(roundedRect: track, xRadius: 1.5, yRadius: 1.5).fill()
-        let fraction = CGFloat(max(0, min(100, remaining))) / 100
-        if fraction > 0, window != nil {
-            (remaining <= 20 ? tint : accent).withAlphaComponent(alpha).setFill()
-            NSBezierPath(roundedRect: NSRect(x: x, y: 22, width: max(3, textWidth * fraction), height: 3), xRadius: 1.5, yRadius: 1.5).fill()
-        }
+        drawUsageDots(in: NSRect(x: x, y: 22, width: textWidth, height: 3),
+                      remaining: window?.remaining ?? 0, color: remaining <= 20 ? tint : accent, alpha: alpha)
         return true
     }
     return image
@@ -782,7 +795,8 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         for control in [brightness, volume] { control.tint = touchBarInk }
         redrawChips()
         bar.delegate = self
-        bar.defaultItemIdentifiers = [Self.escID, .fixedSpaceSmall, Self.claudeID, Self.grokID, Self.neonID, Self.codexID, .flexibleSpace,
+        bar.defaultItemIdentifiers = [Self.escID, .fixedSpaceSmall, Self.claudeID, .fixedSpaceSmall,
+                                      Self.grokID, .fixedSpaceSmall, Self.neonID, .fixedSpaceSmall, Self.codexID, .flexibleSpace,
                                       Self.playingID, Self.batteryID, .fixedSpaceSmall, Self.mediaID, .fixedSpaceSmall, Self.volumeID, .fixedSpaceSmall, Self.brightnessID, .fixedSpaceSmall, Self.handBackID]
     }
     func updateBattery(_ state: PowerWatch.State?) {
@@ -810,23 +824,24 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         redrawChips()
     }
     private func redrawChips() {
+        let iconSize: CGFloat = simple ? 15 : 14
         claudeButton.image = simple
             ? compactChipImage(logo: claudeMascotImage(height: 13), window: last.claude, stale: last.claudeStale)
             : usageChipImage(logo: claudeMascotImage(height: 12), window: last.claude, accent: Self.claudeOrange, stale: last.claudeStale)
         claudeButton.setAccessibilityLabel(last.claude.map { "Claude, \($0.remaining) percent left in 5 hours" } ?? "Claude usage")
         grokButton.image = simple
-            ? compactChipImage(logo: grokAppIconImage(size: 21), window: last.grok, stale: last.grokStale)
-            : usageChipImage(logo: grokAppIconImage(size: 20), window: last.grok, accent: Self.grokGreen, stale: last.grokStale)
+            ? compactChipImage(logo: grokAppIconImage(size: iconSize), window: last.grok, stale: last.grokStale)
+            : usageChipImage(logo: grokAppIconImage(size: iconSize), window: last.grok, accent: Self.grokGreen, stale: last.grokStale)
         grokButton.setAccessibilityLabel(last.grok.map { "Grok Bot, \($0.remaining) percent left this week" } ?? "Grok Bot usage unavailable")
         neonButton.isHidden = last.gemini == nil
         neonButton.image = simple
-            ? compactChipImage(logo: antigravityImage(size: 15, color: true), window: last.gemini, stale: last.geminiStale)
-            : usageChipImage(logo: antigravityImage(size: 14, color: true), window: last.gemini, accent: Self.neonBlue, stale: last.geminiStale)
+            ? compactChipImage(logo: antigravityImage(size: iconSize, color: true), window: last.gemini, stale: last.geminiStale)
+            : usageChipImage(logo: antigravityImage(size: iconSize, color: true), window: last.gemini, accent: Self.neonBlue, stale: last.geminiStale)
         neonButton.setAccessibilityLabel(last.gemini.map { "Neon, \($0.remaining) percent left" } ?? "Neon usage")
         codexButton.isHidden = last.codex == nil
         codexButton.image = simple
-            ? compactChipImage(logo: codexMarkImage(size: 15, tint: .white), window: last.codex, stale: last.codexStale)
-            : usageChipImage(logo: codexMarkImage(size: 14, tint: .white), window: last.codex, accent: touchBarInk, stale: last.codexStale)
+            ? compactChipImage(logo: codexMarkImage(size: iconSize, tint: .white), window: last.codex, stale: last.codexStale)
+            : usageChipImage(logo: codexMarkImage(size: iconSize, tint: .white), window: last.codex, accent: touchBarInk, stale: last.codexStale)
         codexButton.setAccessibilityLabel(last.codex.map { "Codex, \($0.remaining) percent left" } ?? "Codex usage")
     }
     // Meters and what is playing, every 5 seconds while shown.

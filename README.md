@@ -49,7 +49,7 @@
 - **Brightness and volume:** Touch Bar changes show as a small tab at the top of the screen instead of the big on-screen box.
 
 **Touch Bar (optional)**
-- Takes over the whole Touch Bar like [Pock](https://pock.app): esc, a usage chip per service, the Mac’s battery percentage, play/pause, and brightness and volume meters you can slide. A simple style shows just the logos with battery-style gauges. In both styles the ring left of Play turns red at 20% or below and green while charging.
+- Takes over the whole Touch Bar like [Pock](https://pock.app): esc, a usage chip per service, the Mac’s battery percentage, play/pause, and brightness and volume meters you can slide. Usage dots sit below each percentage. Simple mode pairs each logo with a vertical battery-style gauge. In both styles the ring left of Play turns red at 20% or below and green while charging.
 
 <p align="center"><img src="docs/touchbar.png" alt="Brim on the Touch Bar: esc, usage chips, play button, brightness and volume meters" width="900"></p>
 <p align="center"><img src="docs/touchbar-simple.png" alt="Brim on the Touch Bar, simple style with logos and vertical gauges" width="900"></p>
