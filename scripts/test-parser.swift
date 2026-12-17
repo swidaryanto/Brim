@@ -56,6 +56,8 @@ let cliReport = #"{"status":"ok","period":"weekly","plan":"Premium","usedPercent
 let cliStatus = GrokUsage.weeklyStatus(fromCLI: Data(cliReport.utf8))!
 let cliUsage = GrokUsage.parse(try! JSONSerialization.jsonObject(with: cliStatus) as! [String: Any])!
 assert(cliUsage.window.remaining == 56 && cliUsage.window.reset != nil && cliUsage.plan == "Premium")
+assert(quotaDetailText(cliUsage.window) == "Wk 56% left · \(compactReset(cliUsage.window))")
+assert(quotaDetailText(QuotaWindow(seconds: 604800, used: 46, reset: nil)) == "Wk 54% left")
 for invalid in ["weekly", "ok", "2026-12-17T04:53:07Z", "44.095"] {
     assert(GrokUsage.weeklyStatus(fromCLI: Data(cliReport.replacingOccurrences(of: invalid, with: "invalid").utf8)) == nil)
 }

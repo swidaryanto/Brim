@@ -386,6 +386,11 @@ func compactWindowTag(_ window: QuotaWindow) -> String {
     return window.label
 }
 
+func quotaDetailText(_ window: QuotaWindow) -> String {
+    let reset = window.reset == nil ? "" : " · \(compactReset(window))"
+    return "\(compactWindowTag(window)) \(window.remaining)% left\(reset)"
+}
+
 // Usage alerts: a notification when a window reaches 80% and 95% used,
 // once per reset period. A jump past both sends only the higher one.
 let alertThresholds = [80, 95]
@@ -724,7 +729,7 @@ struct QuotaPanel: View {
                     }
                     .disabled(model.loading).keyboardShortcut("r")
                     .help(model.loading ? "Syncing…" : model.updated.map { "Synced \($0.formatted(date: .omitted, time: .shortened)). Click to refresh." } ?? "Refresh usage")
-                    // Claude's other limits, activity, Grok Bot's share and Codex's
+                    // Claude's other limits, activity, Grok Bot's week and Codex's
                     // weekly and extra limits stay hidden until asked for.
                     Button(action: {
                         withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { model.showDetails.toggle() }
@@ -892,15 +897,10 @@ struct QuotaPanel: View {
             Spacer(minLength: 0)
         }
     }
-    // Details card: only non-redundant secondary info (Claude weekly and
-    // activity, Grok Bot's share, Codex weekly and extra limits).
+    // Weekly limits, activity, and optional usage breakdowns.
     private var infoLine: some View {
         let claudeExtra: String? = {
-            var parts: [String] = (model.snapshot?.groups.first?.windows.dropFirst() ?? []).map { window in
-                let tag = compactWindowTag(window)
-                let reset = window.reset == nil ? "" : " · \(compactReset(window))"
-                return "\(tag) \(window.remaining)% left\(reset)"
-            }
+            var parts: [String] = (model.snapshot?.groups.first?.windows.dropFirst() ?? []).map(quotaDetailText)
             parts += (model.snapshot?.groups.dropFirst() ?? []).map { group in
                 "\(group.name) " + group.windows.map { "\($0.remaining)% left" }.joined(separator: "/")
             }
@@ -912,14 +912,9 @@ struct QuotaPanel: View {
             }
             return model.insightsLoading || model.insightsUpdated == nil ? "Loading…" : "No activity"
         }()
-        let hasGrok = (model.grokBreakdown?.total ?? 0) > 0
         let codexExtra: String? = {
             guard let codex = model.codex else { return nil }
-            var parts: [String] = (codex.groups.first?.windows.dropFirst() ?? []).map { window in
-                let tag = compactWindowTag(window)
-                let reset = window.reset == nil ? "" : " · \(compactReset(window))"
-                return "\(tag) \(window.remaining)% left\(reset)"
-            }
+            var parts: [String] = (codex.groups.first?.windows.dropFirst() ?? []).map(quotaDetailText)
             parts += codex.groups.dropFirst().map { group in
                 "\(group.name) " + group.windows.map { "\($0.remaining)% left" }.joined(separator: "/")
             }
@@ -934,7 +929,17 @@ struct QuotaPanel: View {
                 Spacer(minLength: 6)
                 Text(claudeActivity).font(.system(size: 11, weight: .medium)).monospacedDigit().lineLimit(1)
             }.padding(.vertical, 7)
-            if hasGrok, let breakdown = model.grokBreakdown {
+            if let grok = model.grok {
+                Rectangle().fill(.primary.opacity(0.08)).frame(height: 0.5)
+                HStack(spacing: 6) {
+                    GrokMark(size: 11).frame(width: 16, height: 12, alignment: .center)
+                    Text(quotaDetailText(grok.window)).font(.system(size: 11)).foregroundStyle(.secondary)
+                        .monospacedDigit().lineLimit(1).layoutPriority(1)
+                    Spacer(minLength: 6)
+                    Text(grok.plan).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                }.padding(.vertical, 7).opacity(model.grokStale ? 0.5 : 1)
+            }
+            if let breakdown = model.grokBreakdown, breakdown.total > 0 {
                 Rectangle().fill(.primary.opacity(0.08)).frame(height: 0.5)
                 HStack(spacing: 6) {
                     GrokMark(size: 11).frame(width: 16, height: 12, alignment: .center)

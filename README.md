@@ -11,7 +11,7 @@
 <p align="center"><img src="docs/menubar.png" alt="Menu bar pills with the Claude mascot and Grok Bot mark" width="460"></p>
 
 - **Menu bar pills:** one per service, shaped like the macOS microphone indicator, filling with the % left. They fade when the numbers are old.
-- **Notch panel:** click a pill and a black panel springs out of the notch (or the top of the screen on Macs without one). It shows Claude's 5-hour % left, Grok Bot's weekly % left, Gemini Neon (Antigravity / T3) % left, and Codex's 5-hour % left with reset times. **Details** adds Claude's other limits, your Claude Code activity, where Grok Bot's week went, and Codex's weekly / extra limits.
+- **Notch panel:** click a pill and a black panel springs out of the notch (or the top of the screen on Macs without one). It shows Claude's 5-hour % left, Grok Bot's weekly % left, Gemini Neon (Antigravity / T3) % left, and Codex's 5-hour % left with reset times. **Details** adds Claude's other limits, your Claude Code activity, Grok Bot's weekly balance and plan (plus a breakdown when available), and Codex's weekly / extra limits.
 - **Alerts:** a notification at 80% and 95% used, once per reset period.
 - **Claude countdown:** when a Claude limit is used up, a small tab counts down to the reset ("Claude back in 12m"), then pops "Claude is back".
 
