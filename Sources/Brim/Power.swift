@@ -5,6 +5,7 @@ import IOKit.ps
 // battery drops to 20% and 10% while unplugged (once each per discharge).
 final class PowerWatch {
     struct State: Equatable { var percent: Int; var onAC: Bool; var charging: Bool; var minutesToFull: Int? }
+    var onBatteryChange: (State?) -> Void = { _ in }
     var onPlugged: (State) -> Void = { _ in }
     var onLow: (Int) -> Void = { _ in }
     private var last: State?
@@ -30,6 +31,7 @@ final class PowerWatch {
 
     func start() {
         last = Self.read()
+        onBatteryChange(last)
         let context = Unmanaged.passUnretained(self).toOpaque()
         source = IOPSNotificationCreateRunLoopSource({ context in
             guard let context else { return }
@@ -39,7 +41,11 @@ final class PowerWatch {
     }
 
     private func changed() {
-        guard let now = Self.read() else { return }
+        let state = Self.read()
+        if state?.percent != last?.percent || state?.charging != last?.charging {
+            onBatteryChange(state)
+        }
+        guard let now = state else { last = nil; return }
         defer { last = now }
         if now.onAC {
             warned.removeAll()

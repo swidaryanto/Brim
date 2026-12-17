@@ -1149,6 +1149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             }
         })
         reminders.start()
+        power.onBatteryChange = { [weak self] state in self?.usageBar.updateBattery(state) }
         power.onPlugged = { [weak self] state in
             let full = state.minutesToFull.map { " · full in " + ($0 >= 60 ? "\($0 / 60)h \($0 % 60)m" : "\($0)m") } ?? ""
             self?.showMoment(IslandMoment(symbol: "bolt.fill", tint: .green, title: "Charging", subtitle: "\(state.percent)%" + full, sound: "Pop"))

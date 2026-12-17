@@ -32,6 +32,21 @@ for mode in [NSAppearance.Name.aqua, .darkAqua, .aqua] {
         assert(peak(chip, from: 50, to: Int(chip.size.width)) > 0.48, "Reset time too dark")
         let compact = compactChipImage(logo: logo, window: nil, stale: true)
         assert(peak(compact, from: 22, to: 35) > 0.7, "Missing usage dash too dark")
+        for (level, charging) in [(0, false), (16, false), (50, false), (75, true), (100, false)] {
+            let ring = batteryRingImage(percent: level, charging: charging)
+            assert(ring.size == NSSize(width: 24, height: 30))
+            assert(peak(ring, from: 8, to: 16) > 0.7, "Battery number too dark")
+            let pixels = NSBitmapImageRep(data: ring.tiffRepresentation!)!
+            let scale = pixels.pixelsHigh / 30
+            let bottom = pixels.colorAt(x: 12 * scale, y: 23 * scale)!
+            assert(bottom.alphaComponent > 0.2, "Ellipse must be continuous at the bottom")
+            let arc = pixels.colorAt(x: 4 * scale, y: 14 * scale)!.usingColorSpace(.sRGB)!
+            if charging { assert(arc.greenComponent > arc.redComponent) }
+            else if level == 16 { assert(arc.redComponent > arc.greenComponent) }
+            else if level == 0 { assert(arc.alphaComponent < 0.5) }
+            else { assert(arc.alphaComponent > 0.7) }
+        }
+        print("Passed: battery ring at 0, 16, 50, charging and 100")
         print("Passed: percentage, reset and compact dash", mode.rawValue)
     }
 }

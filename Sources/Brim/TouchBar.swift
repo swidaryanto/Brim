@@ -357,6 +357,41 @@ func compactChipImage(logo: NSImage, window: QuotaWindow?, stale: Bool) -> NSIma
     }
 }
 
+// One continuous ellipse with a gap at the top for the battery level.
+func batteryRingImage(percent: Int, charging: Bool) -> NSImage {
+    let level = min(100, max(0, percent))
+    let color: NSColor = charging ? .systemGreen : level <= 20 ? .systemRed : touchBarInk
+    return NSImage(size: NSSize(width: 24, height: 30), flipped: false) { _ in
+        let track = touchBarInk.withAlphaComponent(0.32)
+        let gap: CGFloat = level == 100 ? 119 : 96
+        func arc(_ fraction: CGFloat, ink: NSColor) {
+            guard fraction > 0 else { return }
+            let start = 90 + gap / 2
+            let path = NSBezierPath()
+            path.appendArc(withCenter: .zero, radius: 7.5, startAngle: start,
+                           endAngle: start + (360 - gap) * fraction, clockwise: false)
+            // Stretch the path before stroking to keep the line weight uniform.
+            var transform = AffineTransform()
+            transform.translate(x: 12, y: 14)
+            transform.scale(x: 8 / 7.5, y: 1)
+            path.transform(using: transform)
+            path.lineWidth = 1.5
+            path.lineCapStyle = .round
+            ink.setStroke()
+            path.stroke()
+        }
+        arc(1, ink: track)
+        arc(CGFloat(level) / 100, ink: color)
+        let label = NSAttributedString(string: String(level), attributes: [
+            .font: NSFont.systemFont(ofSize: level == 100 ? 5.5 : 6, weight: .bold),
+            .foregroundColor: touchBarInk
+        ])
+        let size = label.size()
+        label.draw(at: NSPoint(x: 12 - size.width / 2, y: 21 - size.height / 2))
+        return true
+    }
+}
+
 final class MeterView: NSView {
     var value: Float = 0 { didSet { needsDisplay = true } }
     var onChange: (Float) -> Void = { _ in }
@@ -690,6 +725,7 @@ final class PlayPauseView: NSView {
 final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     private static func id(_ name: String) -> NSTouchBarItem.Identifier { .init("id.septian.brim.\(name)") }
     private static let trayID = id("tray"), escID = id("esc"), claudeID = id("claude"), grokID = id("grok"), neonID = id("neon"), codexID = id("codex")
+    private static let batteryID = id("battery")
     private static let playingID = id("playing"), mediaID = id("media"), brightnessID = id("brightness"), volumeID = id("volume")
     private static let handBackID = id("handback")
     private static let claudeOrange = NSColor(red: 0xCB / 255, green: 0x7B / 255, blue: 0x5D / 255, alpha: 1)
@@ -702,6 +738,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     private let grokButton = UsageTouchBar.plainButton()
     private let neonButton = UsageTouchBar.plainButton()
     private let codexButton = UsageTouchBar.plainButton()
+    private let battery = NSImageView()
     private let playingLabel = NSTextField(labelWithString: "")
     private let brightness = LevelControl(label: "Brightness", title: "Display") { _ in "sun.max.fill" }
     private let volume = LevelControl(label: "Volume", title: "Volume") { level in
@@ -724,6 +761,13 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
             label.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
             label.lineBreakMode = .byTruncatingTail
         }
+        battery.isHidden = true
+        // Match the 40-point play and volume slots without stretching the ring.
+        battery.imageScaling = .scaleNone
+        battery.imageAlignment = .alignCenter
+        battery.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        playingLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        battery.setContentCompressionResistancePriority(.required, for: .horizontal)
         playingLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 170).isActive = true
         brightness.onChange = { SystemControls.brightness = $0 }
         // Send play or pause to match the icon just shown.
@@ -739,8 +783,16 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         redrawChips()
         bar.delegate = self
         bar.defaultItemIdentifiers = [Self.escID, .fixedSpaceSmall, Self.claudeID, Self.grokID, Self.neonID, Self.codexID, .flexibleSpace,
-                                      Self.playingID, Self.mediaID, .fixedSpaceSmall, Self.volumeID, .fixedSpaceSmall, Self.brightnessID, .fixedSpaceSmall, Self.handBackID]
+                                      Self.playingID, Self.batteryID, .fixedSpaceSmall, Self.mediaID, .fixedSpaceSmall, Self.volumeID, .fixedSpaceSmall, Self.brightnessID, .fixedSpaceSmall, Self.handBackID]
     }
+    func updateBattery(_ state: PowerWatch.State?) {
+        battery.isHidden = state == nil
+        guard let state else { return }
+        battery.image = batteryRingImage(percent: state.percent, charging: state.charging)
+        let status = state.charging ? ", charging" : ""
+        battery.setAccessibilityLabel("Battery, \(state.percent) percent\(status)")
+    }
+
     private static func plainButton() -> NSButton {
         let button = NSButton(title: "", target: nil, action: nil)
         button.isBordered = false
@@ -855,6 +907,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         case Self.neonID: item.view = neonButton
         case Self.codexID: item.view = codexButton
         case Self.playingID: item.view = playingLabel
+        case Self.batteryID: item.view = battery
         case Self.mediaID:
             item.view = playPause
         case Self.brightnessID:
