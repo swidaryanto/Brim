@@ -8,7 +8,7 @@ print 'enum Whisper {' >> "$test_file"
 # Sentence casing is pure Foundation. The recognizer needs AVFoundation.
 awk '
   /^    static func clean\(_ raw: String\)/ {p=1}
-  /^    static func prewarm/ {exit}
+  /^    static let wavSettings/ {exit}
   p {print}
 ' "$project_dir/Sources/Brim/Whisper.swift" >> "$test_file"
 print '}' >> "$test_file"

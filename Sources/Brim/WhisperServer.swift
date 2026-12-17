@@ -3,7 +3,7 @@ import Foundation
 // Keeps Whisper loaded in the background (whisper-server, on this Mac only,
 // listening on 127.0.0.1), so a recording is read in about a second instead
 // of loading the model each time. Starts when voice typing is used, stops
-// after 15 idle minutes and when Brim quits. Falls back to whisper-cli.
+// after two idle minutes and when Brim quits. Falls back to whisper-cli.
 enum WhisperServer {
     // State is read under a lock and never waits on startup, so reading a
     // recording can always fall back right away.
@@ -12,6 +12,7 @@ enum WhisperServer {
     private static var port = 0
     private static var ready = false
     private static var starting = false
+    private static var generation = 0
     private static var idleWork: DispatchWorkItem?
     private static let queue = DispatchQueue(label: "brim.whisper.server")
     private static let pidFile = FileManager.default.homeDirectoryForCurrentUser
@@ -24,15 +25,16 @@ enum WhisperServer {
 
     // Starts the server if it isn't running; returns at once.
     static func ensure() {
-        touch()
         lock.lock()
+        idleWork?.cancel()
+        idleWork = nil
         if starting || (process?.isRunning ?? false) { lock.unlock(); return }
+        let session = generation
         starting = true
         lock.unlock()
         queue.async {
-            defer { lock.lock(); starting = false; lock.unlock() }
+            defer { lock.lock(); if generation == session { starting = false }; lock.unlock() }
             guard let binary, FileManager.default.fileExists(atPath: Whisper.model.path) else { return }
-            killLeftover()
             let newPort = Int.random(in: 18100...18999)
             let process = Process()
             process.executableURL = binary
@@ -40,13 +42,25 @@ enum WhisperServer {
             process.standardOutput = FileHandle.nullDevice
             process.standardError = FileHandle.nullDevice
             guard (try? process.run()) != nil else { return }
-            lock.lock(); self.process = process; port = newPort; ready = false; lock.unlock()
+            lock.lock()
+            guard generation == session else {
+                lock.unlock()
+                if process.isRunning { process.terminate() }
+                return
+            }
+            self.process = process; port = newPort; ready = false
             try? String(process.processIdentifier).write(to: pidFile, atomically: true, encoding: .utf8)
+            lock.unlock()
             taskLog("whisper server starting")
             // Wait until it answers (model loaded), up to 30 s.
             for _ in 0..<60 {
                 Thread.sleep(forTimeInterval: 0.5)
-                if ping(newPort) { lock.lock(); ready = true; lock.unlock(); taskLog("whisper server ready"); return }
+                if ping(newPort) {
+                    lock.lock()
+                    if self.process === process { ready = true }
+                    lock.unlock()
+                    return
+                }
                 if !process.isRunning { return }
             }
         }
@@ -54,21 +68,26 @@ enum WhisperServer {
 
     static func stop() {
         lock.lock()
+        stopLocked()
+        lock.unlock()
+    }
+
+    private static func stopLocked() {
+        generation += 1
+        starting = false
+        idleWork?.cancel()
+        idleWork = nil
         let running = process
         process = nil
         ready = false
-        lock.unlock()
         if let running, running.isRunning { running.terminate() }
         try? FileManager.default.removeItem(at: pidFile)
     }
 
     // Reads a WAV file; nil when the server isn't ready (caller falls back).
     static func transcribe(_ file: URL) async -> String? {
-        lock.lock()
-        let isReady = ready && (process?.isRunning ?? false), port = self.port
-        lock.unlock()
-        guard isReady, let audio = try? Data(contentsOf: file) else { return nil }
-        touch()
+        let activePort = lock.withLock { ready && process?.isRunning == true ? port : nil }
+        guard let port = activePort, let audio = try? Data(contentsOf: file) else { return nil }
         let boundary = "brim-\(UUID().uuidString)"
         var body = Data()
         func field(_ name: String, _ value: String) {
@@ -104,24 +123,32 @@ enum WhisperServer {
         return ok
     }
 
-    // Stop after 15 minutes without use, to give the memory back.
-    private static func touch() {
+    // Only count idle time after the recording and final transcription end.
+    static func scheduleIdleStop() {
+        lock.lock(); defer { lock.unlock() }
+        guard starting || process != nil else { return }
         idleWork?.cancel()
         let work = DispatchWorkItem { stop() }
         idleWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 15 * 60, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: work)
     }
 
-    // A server left behind by a crashed Brim.
-    private static func killLeftover() {
-        guard let text = try? String(contentsOf: pidFile, encoding: .utf8), let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return }
+    // A forced quit (including an upgrade) skips applicationWillTerminate.
+    // Run once before enabling shortcuts, even if voice typing is disabled.
+    static func cleanUpOrphan() {
+        guard let binary else { return }
+        guard let text = try? String(contentsOf: pidFile, encoding: .utf8), let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1 else { return }
         let check = Process()
         check.executableURL = URL(fileURLWithPath: "/bin/ps")
-        check.arguments = ["-p", String(pid), "-o", "comm="]
+        check.arguments = ["-p", String(pid), "-o", "ppid=,comm="]
         let out = Pipe()
         check.standardOutput = out
-        try? check.run()
+        guard (try? check.run()) != nil else { return }
         check.waitUntilExit()
-        if String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?.contains("whisper-server") == true { kill(pid, SIGTERM) }
+        guard let result = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) else { return }
+        let fields = result.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ", maxSplits: 1)
+        guard fields.count == 2, fields[0] == "1",
+              fields[1].trimmingCharacters(in: .whitespaces) == binary.path else { return }
+        if kill(pid, SIGTERM) == 0 { try? FileManager.default.removeItem(at: pidFile) }
     }
 }

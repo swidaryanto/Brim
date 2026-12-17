@@ -213,26 +213,31 @@ final class VoiceTyping {
         UserDefaults.standard.set(engine, forKey: Self.engineKey)
         voice.engine = engine
         if engine == "server", SFSpeechRecognizer.authorizationStatus() == .notDetermined { SFSpeechRecognizer.requestAuthorization { _ in } }
-        if engine == "whisper" { Whisper.prewarm() }
+        if engine != "whisper" {
+            if #available(macOS 26.0, *), listener is WhisperListener { cancel() }
+            WhisperServer.stop()
+        }
     }
 
     func setAI(_ on: Bool) {
         UserDefaults.standard.set(on, forKey: Self.aiKey)
         voice.useAI = on
-        if #available(macOS 26.0, *), on { VoiceCleaner.prewarm() }
     }
 
     func setEnabled(_ on: Bool) {
         UserDefaults.standard.set(on, forKey: Self.enabledKey)
-        if on { start() }
+        if on { start(); return }
+        trustTimer?.invalidate()
+        trustTimer = nil
+        keys.stop()
+        if active { cancel() }
+        WhisperServer.stop()
     }
 
     // Turns on the 🌐🌐 shortcut. Asks for Accessibility once, then waits
     // until it is allowed.
     func start() {
         guard enabled, Self.supported else { return }
-        if #available(macOS 26.0, *), voice.useAI { VoiceCleaner.prewarm() }
-        if voice.engine == "whisper" { Whisper.prewarm() }
         if keys.start() { return }
         VoiceKeys.askForTrust()
         trustTimer?.invalidate()
@@ -243,6 +248,7 @@ final class VoiceTyping {
     }
 
     func toggle() {
+        guard enabled else { return }
         taskLog("voice toggle phase=\(voice.phase)")
         switch voice.phase {
         case .idle, .failed: begin()
@@ -273,6 +279,7 @@ final class VoiceTyping {
         Task { @MainActor in
             let mic = await AVCaptureDevice.requestAccess(for: .audio)
             taskLog("voice mic=\(mic)")
+            guard enabled, case .preparing = voice.phase else { return }
             guard mic else {
                 fail("Allow Microphone for Brim in System Settings → Privacy & Security.")
                 return
@@ -280,6 +287,8 @@ final class VoiceTyping {
             if SFSpeechRecognizer.authorizationStatus() == .notDetermined {
                 await withCheckedContinuation { done in SFSpeechRecognizer.requestAuthorization { _ in done.resume() } }
             }
+            guard enabled, case .preparing = voice.phase else { return }
+            if voice.useAI { VoiceCleaner.prewarm() }
             // Apple server (more accurate, online) or on this Mac.
             let engine = voice.engine == "whisper" && !Whisper.available ? "device" : voice.engine
             if engine == "whisper" { WhisperServer.ensure() }
@@ -332,6 +341,7 @@ final class VoiceTyping {
             do {
                 voice.live = ""
                 try await listener.start(locale: Locale(identifier: "id-ID"))
+                guard self.listener === listener else { listener.cancel(); return }
                 switch voice.phase {
                 case .listening, .cleaning: break
                 default: listener.cancel(); return
@@ -343,7 +353,10 @@ final class VoiceTyping {
                 DispatchQueue.main.asyncAfter(deadline: .now() + (voice.useServer ? 55 : 180), execute: work)
             } catch {
                 taskLog("voice start error=\(error)")
+                guard self.listener === listener else { return }
                 listener.cancel()
+                self.listener = nil
+                WhisperServer.scheduleIdleStop()
                 fail(error.localizedDescription)
             }
         }
@@ -359,7 +372,10 @@ final class VoiceTyping {
         Task { @MainActor in
             // Keep recording a moment, so the last word isn't cut off.
             try? await Task.sleep(nanoseconds: wanted ? 150_000_000 : 600_000_000)
+            guard self.listener === listener else { return }
             var heard = await listener.stop()
+            guard self.listener === listener else { return }
+            WhisperServer.scheduleIdleStop()
             if Self.debugWords { taskLog("voice dry heard=\(heard)") }
             VoiceDebug.logTake(heard: heard, send: wanted || Self.endsWithSend(heard))
             self.listener = nil
@@ -372,7 +388,7 @@ final class VoiceTyping {
             voice.live = heard
             var clean = QuickCleaner.clean(heard)
             if voice.useAI, #available(macOS 26.0, *) { clean = await VoiceCleaner.clean(QuickCleaner.fixNames(heard)) }
-            guard voice.phase == .cleaning else { return }
+            guard enabled, voice.phase == .cleaning else { return }
             taskLog("voice done send=\(send)")
             // Said "kirim": no preview, type it and press Return right away.
             if Self.debugWords { taskLog("voice dry typed=\(clean)") }
@@ -397,8 +413,10 @@ final class VoiceTyping {
 
     private func cancel() {
         limitWork?.cancel()
+        sendWork?.cancel()
         listener?.cancel()
         listener = nil
+        WhisperServer.scheduleIdleStop()
         close()
     }
 

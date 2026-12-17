@@ -304,6 +304,14 @@ final class VoiceKeys {
         return true
     }
 
+    func stop() {
+        if let tap { CFMachPortInvalidate(tap) }
+        tap = nil
+        fnDownAt = nil
+        lastFnTap = nil
+        otherKeyWhileFn = false
+    }
+
     // Returns true to swallow the event.
     private func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {

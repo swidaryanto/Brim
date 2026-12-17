@@ -35,7 +35,7 @@
 <p align="center"><img src="docs/voice.png" alt="Voice typing island: Listening 0:07 with the words appearing live" width="440"></p>
 
 - **Press 🌐 twice,** talk in Indonesian, English or a mix, then press 🌐 twice again, or end with **"kirim"** or **"send"** to type it and press Enter.
-- Your words show live in the notch. [Whisper](https://github.com/ggml-org/whisper.cpp) writes the final text on your Mac. It gets Indonesian words right where Apple's engines don't ("ketiga", not "tiga"). See the [benchmark](https://lab.widaryanto.com/brim/voice-benchmark/).
+- Your words show live in the notch. Whisper loads when you start dictating and unloads after two idle minutes. Turning off voice typing or switching away from Whisper releases it immediately. [Whisper](https://github.com/ggml-org/whisper.cpp) writes the final text on your Mac. It gets Indonesian words right where Apple's engines don't ("ketiga", not "tiga"). See the [benchmark](https://lab.widaryanto.com/brim/voice-benchmark/).
 - Fillers and repeated words are removed instantly. Optional on-device AI cleans up self-corrections and translates to English. Music pauses while you talk.
 - It types into whatever text box has the cursor: T3, Slack, Google Chat, Notes, anything.
 

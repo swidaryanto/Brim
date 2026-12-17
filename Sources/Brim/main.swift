@@ -1161,6 +1161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         meetings.onSoon = { [weak self] in self?.showMeetingMoment(.meetingSoon($0)) }
         meetings.onNow = { [weak self] in self?.showMeetingMoment(.meetingNow($0)) }
         meetings.start()
+        WhisperServer.cleanUpOrphan()
         voiceTyping.start()
         // For trying the island: open Brim with --test-charging or --test-claude-back.
         if CommandLine.arguments.contains("--test-charging") {

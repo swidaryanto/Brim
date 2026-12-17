@@ -19,16 +19,28 @@ enum Whisper {
 
     // Runs Whisper on a 16 kHz WAV file. Language is detected per recording,
     // so English stays English and Indonesian stays Indonesian.
-    // The live pass in flight, stopped when the final pass starts.
-    private static var liveProcess: Process?
-    private static let liveLock = NSLock()
-    static func stopLivePass() {
-        liveLock.lock(); defer { liveLock.unlock() }
-        if let process = liveProcess, process.isRunning { process.terminate() }
-        liveProcess = nil
+    // A cancelled server request must not start a new CLI fallback.
+    final class Pass {
+        private let lock = NSLock()
+        private var cancelled = false
+        private var process: Process?
+
+        func launch(_ command: Process) -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            guard !cancelled, (try? command.run()) != nil else { return false }
+            process = command
+            return true
+        }
+
+        func cancel() {
+            lock.lock(); defer { lock.unlock() }
+            cancelled = true
+            if let process, process.isRunning { process.terminate() }
+            process = nil
+        }
     }
 
-    static func transcribe(_ file: URL, live: Bool = false) async -> String? {
+    static func transcribe(_ file: URL, pass: Pass) async -> String? {
         // The warm server first (about a second); the command line otherwise.
         if let raw = await WhisperServer.transcribe(file) { return clean(raw) }
         guard let binary else { return nil }
@@ -39,8 +51,7 @@ enum Whisper {
                 process.arguments = ["-m", model.path, "-l", "auto", "-nt", "-np", "-t", "4", "-f", file.path]
                 process.standardOutput = output
                 process.standardError = FileHandle.nullDevice
-                guard (try? process.run()) != nil else { done.resume(returning: nil); return }
-                if live { liveLock.lock(); liveProcess = process; liveLock.unlock() }
+                guard pass.launch(process) else { done.resume(returning: nil); return }
                 let timeout = DispatchWorkItem { if process.isRunning { process.terminate() } }
                 DispatchQueue.global().asyncAfter(deadline: .now() + 20, execute: timeout)
                 let data = output.fileHandleForReading.readDataToEndOfFile()
@@ -88,22 +99,6 @@ enum Whisper {
         }.joined(separator: " ")
     }
 
-    // The very first run sets up the graphics shaders (~10 s); do it early
-    // with half a second of silence so the first real use is fast.
-    static func prewarm() {
-        guard available else { return }
-        WhisperServer.ensure()
-        DispatchQueue.global(qos: .utility).async {
-            let url = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches/Brim/warm.wav")
-            guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false),
-                  let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8000),
-                  let file = try? AVAudioFile(forWriting: url, settings: wavSettings) else { return }
-            buffer.frameLength = 8000
-            try? file.write(from: buffer)
-            Task { _ = await transcribe(url) }
-        }
-    }
-
     static let wavSettings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000,
                                              AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16,
                                              AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false]
@@ -113,6 +108,8 @@ enum Whisper {
 @available(macOS 26.0, *)
 final class WhisperListener: VoiceSource {
     private let live = VoiceListener()
+    private let livePass = Whisper.Pass()
+    private let finalPass = Whisper.Pass()
     private var file: AVAudioFile?
     // Audio so far (16 kHz mono), re-read by Whisper every ~2 s so the notch
     // shows the same accurate words that will be typed.
@@ -159,6 +156,7 @@ final class WhisperListener: VoiceSource {
         }
         try await live.start(locale: locale)
         DispatchQueue.main.async {
+            guard !self.stopped else { return }
             self.refresh = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.liveRefresh() }
         }
     }
@@ -172,8 +170,8 @@ final class WhisperListener: VoiceSource {
         DispatchQueue.global(qos: .userInitiated).async {
             Self.write(snapshot, to: url)
             Task { @MainActor [weak self] in
-                let text = await Whisper.transcribe(url, live: true)
-                guard let self else { return }
+                guard let self, !self.stopped else { return }
+                let text = await Whisper.transcribe(url, pass: self.livePass)
                 self.busy = false
                 // A very short clip can be mistaken for another language and
                 // come back in another script; keep the last good text then.
@@ -218,14 +216,14 @@ final class WhisperListener: VoiceSource {
     func stop() async -> String {
         stopped = true
         refresh?.invalidate()
-        Whisper.stopLivePass()
+        livePass.cancel()
         // Stop recording, then let Whisper read it while Apple's recognizer
         // winds down in parallel (its text is only the fallback).
         live.stopRecording()
         lock.lock(); file = nil; converter = nil; lock.unlock()
         let started = Date()
         async let appleText = live.stop()
-        let whisper = await Whisper.transcribe(Whisper.recording)
+        let whisper = await Whisper.transcribe(Whisper.recording, pass: finalPass)
         let apple = await appleText
         if let text = whisper, Whisper.looksLatin(text) {
             taskLog("voice whisper \(String(format: "%.1f", Date().timeIntervalSince(started)))s")
@@ -240,7 +238,8 @@ final class WhisperListener: VoiceSource {
     func cancel() {
         stopped = true
         refresh?.invalidate()
-        Whisper.stopLivePass()
+        livePass.cancel()
+        finalPass.cancel()
         live.cancel()
         lock.lock(); file = nil; converter = nil; lock.unlock()
     }
