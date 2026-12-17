@@ -1,0 +1,36 @@
+scripts/test-whisper.sh
+  s_f1c2f2f1028c57::t_0d5ac20e0f312e 11
+Sources/Brim/WhisperServer.swift
+  s_f1c2f2f1028c57::t_eb365700af60a3 89-90,136-140,143,146,148-152
+  s_f1c2f2f1028c57::t_0d5ac20e0f312e 6,15,29-30,32,36,45-51,53,58-63,71-79,126-129,133
+Sources/Brim/Whisper.swift
+  s_f1c2f2f1028c57::t_cafbfa91c10ff7 22-40,43,54,111-112,159,174,219,226,241-242
+  s_f1c2f2f1028c57::t_0d5ac20e0f312e 173
+Sources/Brim/VoiceIsland.swift
+  s_f1c2f2f1028c57::t_cafbfa91c10ff7 217
+  s_f1c2f2f1028c57::t_0d5ac20e0f312e 216,218-219,229-234,251,282,290-291,344,356,358-359,375,377-378,391,416,419
+Sources/Brim/main.swift
+  s_f1c2f2f1028c57::t_eb365700af60a3 1164
+Sources/Brim/Voice.swift
+  s_f1c2f2f1028c57::t_0d5ac20e0f312e 307-314
+README.md
+  s_f1c2f2f1028c57::t_0d5ac20e0f312e 38
+scripts/test-whisper-idle.sh
+  s_f1c2f2f1028c57::t_77630b7e7a46a3 1-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "00f9fd598d82a43fadd4dcfb0f8623525d472a72",
+  "prompts": {},
+  "sessions": {
+    "s_f1c2f2f1028c57": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e77-097c-7f93-87f7-dff05d768c6f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
