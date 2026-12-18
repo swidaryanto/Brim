@@ -37,12 +37,12 @@ final class PowerWatch {
             guard let context else { return }
             Unmanaged<PowerWatch>.fromOpaque(context).takeUnretainedValue().changed()
         }, context)?.takeRetainedValue()
-        if let source { CFRunLoopAddSource(CFRunLoopGetMain(), source, .defaultMode) }
+        if let source { CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes) }
     }
 
     private func changed() {
         let state = Self.read()
-        if state?.percent != last?.percent || state?.charging != last?.charging {
+        if state != last {
             onBatteryChange(state)
         }
         guard let now = state else { last = nil; return }

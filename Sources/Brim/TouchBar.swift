@@ -751,7 +751,8 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     private let grokButton = UsageTouchBar.plainButton()
     private let neonButton = UsageTouchBar.plainButton()
     private let codexButton = UsageTouchBar.plainButton()
-    private let battery = NSImageView()
+    private let battery = UsageTouchBar.plainButton()
+    private let batteryMenu = BatteryMenu()
     private let playingLabel = NSTextField(labelWithString: "")
     private let brightness = LevelControl(label: "Brightness", title: "Display") { _ in "sun.max.fill" }
     private let volume = LevelControl(label: "Volume", title: "Volume") { level in
@@ -776,8 +777,9 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         }
         battery.isHidden = true
         // Match the 40-point play and volume slots without stretching the ring.
-        battery.imageScaling = .scaleNone
-        battery.imageAlignment = .alignCenter
+        battery.target = batteryMenu
+        battery.action = #selector(BatteryMenu.toggle)
+        battery.setAccessibilityHelp("Show battery status and settings")
         battery.widthAnchor.constraint(equalToConstant: 40).isActive = true
         playingLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         battery.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -800,6 +802,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
                                       Self.playingID, Self.batteryID, .fixedSpaceSmall, Self.mediaID, .fixedSpaceSmall, Self.volumeID, .fixedSpaceSmall, Self.brightnessID, .fixedSpaceSmall, Self.handBackID]
     }
     func updateBattery(_ state: PowerWatch.State?) {
+        batteryMenu.update(state)
         battery.isHidden = state == nil
         guard let state else { return }
         battery.image = batteryRingImage(percent: state.percent, charging: state.charging)
@@ -878,6 +881,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     }
     func hide() {
         guard isShown else { return }
+        batteryMenu.dismiss()
         clock?.invalidate()
         PrivateTouchBar.call("dismissSystemModalTouchBar:", bar)
         PrivateTouchBar.setPresence?(Self.trayID.rawValue as CFString, false)
