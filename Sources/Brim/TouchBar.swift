@@ -319,8 +319,8 @@ func usageChipImage(logo: NSImage, window: QuotaWindow?, accent: NSColor, stale:
     let remaining = window?.remaining ?? 100
     let ink = touchBarInk
     let tint: NSColor = remaining <= 10 ? .systemRed : remaining <= 20 ? .systemOrange : ink
-    let big: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .regular), .foregroundColor: tint]
-    let small: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .medium), .foregroundColor: ink.withAlphaComponent(0.75)]
+    let big: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .regular), .foregroundColor: tint]
+    let small: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 7.5, weight: .medium), .foregroundColor: ink.withAlphaComponent(0.75)]
     let percentSize = (percent as NSString).size(withAttributes: big), resetSize = (reset as NSString).size(withAttributes: small)
     let textWidth = max(44, ceil(percentSize.width + (reset.isEmpty ? 0 : 5 + resetSize.width)))
     let logoWidth = logo.size.width
