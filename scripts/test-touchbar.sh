@@ -49,7 +49,7 @@ for mode in [NSAppearance.Name.aqua, .darkAqua, .aqua] {
         print("Passed: standard dots and simple vertical gauge")
         let compact = compactChipImage(logo: logo, window: nil, stale: true)
         assert(peak(compact, from: 22, to: 35) > 0.7, "Missing usage dash too dark")
-        for (level, charging) in [(0, false), (16, false), (50, false), (75, true), (100, false)] {
+        for (level, charging) in [(0, false), (16, false), (20, false), (21, false), (60, false), (61, false), (100, false), (0, true), (20, true), (45, true), (85, true), (100, true)] {
             let ring = batteryRingImage(percent: level, charging: charging)
             assert(ring.size == NSSize(width: 24, height: 30))
             assert(peak(ring, from: 8, to: 16) > 0.7, "Battery number too dark")
@@ -58,12 +58,18 @@ for mode in [NSAppearance.Name.aqua, .darkAqua, .aqua] {
             let bottom = pixels.colorAt(x: 12 * scale, y: 23 * scale)!
             assert(bottom.alphaComponent > 0.2, "Ellipse must be continuous at the bottom")
             let arc = pixels.colorAt(x: 4 * scale, y: 14 * scale)!.usingColorSpace(.sRGB)!
-            if charging { assert(arc.greenComponent > arc.redComponent) }
-            else if level == 16 { assert(arc.redComponent > arc.greenComponent) }
-            else if level == 0 { assert(arc.alphaComponent < 0.5) }
-            else { assert(arc.alphaComponent > 0.7) }
+            let center = pixels.colorAt(x: 12 * scale, y: 16 * scale)!.usingColorSpace(.sRGB)!
+            if charging {
+                assert(arc.blueComponent > arc.greenComponent && arc.greenComponent > arc.redComponent)
+                assert(center.alphaComponent > 0.5 && center.blueComponent > center.redComponent, "Missing charging bolt")
+            } else {
+                assert(center.alphaComponent < 0.1, "Unexpected charging bolt")
+                if level <= 20 { assert(arc.redComponent > 0.9 && arc.greenComponent < 0.5) }
+                else if level <= 60 { assert(arc.redComponent > 0.9 && arc.greenComponent > 0.6) }
+                else { assert(arc.greenComponent > 0.7 && arc.redComponent < 0.4) }
+            }
         }
-        print("Passed: battery ring at 0, 16, 50, charging and 100")
+        print("Passed: red, amber and green thresholds, charging override and bolt")
         print("Passed: percentage, reset and compact dash", mode.rawValue)
     }
 }

@@ -373,9 +373,15 @@ func compactChipImage(logo: NSImage, window: QuotaWindow?, stale: Bool) -> NSIma
 // One continuous ellipse with a gap at the top for the battery level.
 func batteryRingImage(percent: Int, charging: Bool) -> NSImage {
     let level = min(100, max(0, percent))
-    let color: NSColor = charging ? .systemGreen : level <= 20 ? .systemRed : touchBarInk
+    let color: NSColor
+    switch (charging, level) {
+    case (true, _): color = NSColor(srgbRed: 69/255, green: 202/255, blue: 1, alpha: 1)
+    case (_, 0...20): color = NSColor(srgbRed: 1, green: 82/255, blue: 85/255, alpha: 1)
+    case (_, 21...60): color = NSColor(srgbRed: 1, green: 185/255, blue: 51/255, alpha: 1)
+    default: color = NSColor(srgbRed: 55/255, green: 216/255, blue: 126/255, alpha: 1)
+    }
     return NSImage(size: NSSize(width: 24, height: 30), flipped: false) { _ in
-        let track = touchBarInk.withAlphaComponent(0.32)
+        let track = (level == 0 ? color : touchBarInk).withAlphaComponent(0.32)
         let gap: CGFloat = level == 100 ? 119 : 96
         func arc(_ fraction: CGFloat, ink: NSColor) {
             guard fraction > 0 else { return }
@@ -395,6 +401,18 @@ func batteryRingImage(percent: Int, charging: Bool) -> NSImage {
         }
         arc(1, ink: track)
         arc(CGFloat(level) / 100, ink: color)
+        if charging {
+            let bolt = NSBezierPath()
+            bolt.move(to: NSPoint(x: 13.5, y: 18))
+            bolt.line(to: NSPoint(x: 9.5, y: 13.1))
+            bolt.line(to: NSPoint(x: 11.7, y: 13.1))
+            bolt.line(to: NSPoint(x: 10.7, y: 9.4))
+            bolt.line(to: NSPoint(x: 14.6, y: 14.5))
+            bolt.line(to: NSPoint(x: 12.4, y: 14.5))
+            bolt.close()
+            color.setFill()
+            bolt.fill()
+        }
         let label = NSAttributedString(string: String(level), attributes: [
             .font: NSFont.systemFont(ofSize: level == 100 ? 5.5 : 6, weight: .bold),
             .foregroundColor: touchBarInk
