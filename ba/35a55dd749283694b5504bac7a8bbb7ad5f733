@@ -1,0 +1,29 @@
+scripts/test-touchbar.sh
+  s_f1c2f2f1028c57::t_17857dcc830a63 22
+  s_f1c2f2f1028c57::t_b0a4da88b86597 12-20,23-24
+  s_f1c2f2f1028c57::t_79b21ea242824b 21
+Sources/Brim/TouchBar.swift
+  s_f1c2f2f1028c57::t_a393cb8eba96a1 406,425
+  s_f1c2f2f1028c57::t_0b7a8b130f745e 417,421
+  s_f1c2f2f1028c57::t_b0a4da88b86597 8-9,396-403,407-414,418-420,422-423,427-431,868,882,972,1001-1007
+  s_f1c2f2f1028c57::t_318a0e1a94c8d3 931,1057-1062
+  s_f1c2f2f1028c57::t_79b21ea242824b 404-405,415-416,424,426
+README.md
+  s_f1c2f2f1028c57::t_79b21ea242824b 53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ba35a55dd749283694b5504bac7a8bbb7ad5f733",
+  "prompts": {},
+  "sessions": {
+    "s_f1c2f2f1028c57": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e77-097c-7f93-87f7-dff05d768c6f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
