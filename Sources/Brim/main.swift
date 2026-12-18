@@ -632,32 +632,6 @@ struct NotchPanelShape: Shape {
     }
 }
 
-// Keep the dots aligned across services. A partially lit dot represents
-// the remainder between whole dots, including values close to 0 and 100.
-struct UsageDots: View {
-    let remaining: Int
-    let color: Color
-
-    var body: some View {
-        Canvas { context, size in
-            let count = 15
-            let diameter = min(5, size.height, size.width / 23)
-            let step = (size.width - diameter) / CGFloat(count - 1)
-            let lit = Double(remaining) * Double(count) / 100
-            for index in 0..<count {
-                let rect = CGRect(x: CGFloat(index) * step, y: (size.height - diameter) / 2,
-                                  width: diameter, height: diameter)
-                let dot = Path(ellipseIn: rect)
-                let amount = min(1, max(0, lit - Double(index)))
-                if amount < 1 { context.fill(dot, with: .color(.white.opacity(0.16))) }
-                if amount > 0 { context.fill(dot, with: .color(color.opacity(amount))) }
-            }
-        }
-        .frame(height: 6)
-        .accessibilityHidden(true)
-    }
-}
-
 // Usage panel as a wide black tab under the notch. The usage tab stacks one
 // row each for Claude (its first window, usually 5 hours), Grok Bot's week,
 // Neon and Codex (its first window, usually 5 hours), with % left and a
@@ -882,7 +856,8 @@ struct QuotaPanel: View {
                     .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
             }.frame(width: 106, alignment: .leading)
             HStack(spacing: 8) {
-                UsageDots(remaining: window.remaining, color: fillColor)
+                UsageDots(reading: window, color: fillColor)
+                    .frame(maxWidth: .infinity).frame(height: 6).accessibilityHidden(true)
                 HStack(alignment: .firstTextBaseline, spacing: 2.5) {
                     Text("\(window.remaining)%")
                         .font(.system(size: 12.5, weight: .semibold))

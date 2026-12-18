@@ -5,6 +5,7 @@ test_file="$(mktemp /tmp/brim-touchbar.XXXXXX.swift)"
 trap 'rm -f "$test_file"' EXIT
 print 'import AppKit' > "$test_file"
 sed -n '/^struct QuotaWindow /,/^}/p' Sources/Brim/main.swift >> "$test_file"
+cat Sources/Brim/UsageDots.swift >> "$test_file"
 sed -n '/^let touchBarInk /,/^final class MeterView/{ /^final class MeterView/!p; }' Sources/Brim/TouchBar.swift >> "$test_file"
 cat >> "$test_file" <<'SWIFT'
 let app = NSApplication.shared
@@ -24,31 +25,68 @@ func peak(_ image: NSImage, from: Int, to: Int) -> CGFloat {
     }
     return brightest
 }
+func checkMotion(count: Int) {
+    let meter = UsageDotMeter(trackAlpha: 0.16)
+    meter.frame.size = NSSize(width: 118, height: 6)
+    func show(_ percent: Int?, reduced: Bool = false, animate: Bool = true) {
+        let reading = percent.map { QuotaWindow(seconds: 18000, used: 100 - $0, reset: nil) }
+        meter.update(reading, count: count, color: .white, animated: animate, reduceMotion: reduced)
+        meter.layoutSubtreeIfNeeded()
+    }
+    func fades() -> [CABasicAnimation] {
+        meter.layer!.sublayers!.compactMap { $0.sublayers![0].animation(forKey: "quota") as? CABasicAnimation }
+    }
+    show(80)
+    assert(fades().isEmpty)
+    show(20)
+    let drain = fades()
+    assert(drain.count == count * 3 / 5 && drain.first!.beginTime > drain.last!.beginTime)
+    assert(abs(drain.first!.beginTime - drain.last!.beginTime + drain.last!.duration - 0.16) < 0.001)
+    show(20)
+    assert(fades().first!.beginTime == drain.first!.beginTime, "Refresh restarted motion")
+    show(100)
+    let refill = fades()
+    assert(refill.first!.beginTime < refill.last!.beginTime)
+    assert(abs(refill.last!.beginTime - refill.first!.beginTime + refill.last!.duration - 0.25) < 0.001)
+    show(0, reduced: true)
+    assert(fades().count == count && fades().allSatisfy { $0.duration == 0.10 && $0.beginTime == fades().first!.beginTime })
+    show(nil)
+    show(60)
+    assert(fades().isEmpty)
+    show(30, animate: false)
+    assert(fades().isEmpty)
+}
+checkMotion(count: 15)
+checkMotion(count: 10)
+print("Passed: drain, interruption, refill, unchanged refresh, missing data and Reduce Motion")
 for mode in [NSAppearance.Name.aqua, .darkAqua, .aqua] {
     app.appearance = NSAppearance(named: mode)
     app.appearance!.performAsCurrentDrawingAppearance {
-        let chip = usageChipImage(logo: logo, window: quota, accent: .white, stale: false)
+        let usage = UsageButton()
+        usage.configure(logo: logo, window: quota, accent: .white, stale: false, simple: false, animated: true)
+        let chip = usage.image!
+        usage.frame.size = chip.size
+        usage.layoutSubtreeIfNeeded()
+        assert(usage.dots.frame.width == chip.size.width - 21 && usage.dots.frame.height == 3)
+        assert(usage.dots.hitTest(.zero) == nil)
+        let tracks = usage.dots.layer!.sublayers!
+        assert(tracks.first!.sublayers![0].opacity == 1 && tracks.last!.sublayers![0].opacity == 0)
+        assert(tracks[1].frame.minX > tracks[0].frame.maxX)
         assert(peak(chip, from: 21, to: 42) > 0.7, "Percentage too dark")
         assert(peak(chip, from: 50, to: Int(chip.size.width)) > 0.48, "Reset time too dark")
-        // At 58% the first dots should be bright and the last dots dim.
-        for vertical in [false, true] {
-            let image = vertical ? compactChipImage(logo: logo, window: quota, stale: false) : chip
-            let pixels = NSBitmapImageRep(data: image.tiffRepresentation!)!
-            let scale = pixels.pixelsHigh / 30
-            func alpha(_ x: Double, _ y: Double) -> CGFloat {
-                pixels.colorAt(x: Int(x * Double(scale)), y: Int(y * Double(scale)))!.alphaComponent
-            }
-            let first = vertical ? alpha(28.5, 21) : alpha(22.5, 23.5)
-            let last = vertical ? alpha(28.5, 8) : alpha(image.size.width - 1.5, 23.5)
-            if vertical {
-                assert(first > 0.8 && last < 0.1 && alpha(28.5, 17) > 0.8, "Continuous gauge fill")
-            } else {
-                assert(first > 0.8 && last > 0.1 && last < 0.3 && alpha(25, 23.5) < 0.1, "Dot contrast or spacing")
-            }
+        usage.configure(logo: logo, window: quota, accent: .white, stale: false, simple: true, animated: true)
+        assert(usage.dots.isHidden)
+        let gauge = NSBitmapImageRep(data: usage.image!.tiffRepresentation!)!
+        let gaugeScale = gauge.pixelsHigh / 30
+        func alpha(_ y: Int) -> CGFloat {
+            gauge.colorAt(x: 28 * gaugeScale, y: y * gaugeScale)!.alphaComponent
         }
+        assert(alpha(21) > 0.8 && alpha(8) < 0.1 && alpha(17) > 0.8, "Continuous gauge fill")
         print("Passed: standard dots and simple vertical gauge")
         let compact = compactChipImage(logo: logo, window: nil, stale: true)
         assert(peak(compact, from: 22, to: 35) > 0.7, "Missing usage dash too dark")
+        let button = BatteryButton()
+        button.presented = true
         for (level, charging) in [(0, false), (16, false), (20, false), (21, false), (60, false), (61, false), (100, false), (0, true), (20, true), (45, true), (85, true), (100, true)] {
             let ring = batteryRingImage(percent: level, charging: charging)
             assert(ring.size == NSSize(width: 24, height: 30))
@@ -59,17 +97,30 @@ for mode in [NSAppearance.Name.aqua, .darkAqua, .aqua] {
             assert(bottom.alphaComponent > 0.2, "Ellipse must be continuous at the bottom")
             let arc = pixels.colorAt(x: 4 * scale, y: 14 * scale)!.usingColorSpace(.sRGB)!
             let center = pixels.colorAt(x: 12 * scale, y: 16 * scale)!.usingColorSpace(.sRGB)!
+            button.image = ring
+            button.setCharging(charging)
+            button.layoutSubtreeIfNeeded()
+            let bolt = button.layer!.sublayers!.compactMap { $0 as? CAShapeLayer }.first!
+            assert(center.alphaComponent < 0.1, "Bolt must be separate from the static image")
+            assert(bolt.isHidden == !charging)
+            let animating = bolt.animation(forKey: "chargingPulse") != nil
+            assert(animating == (charging && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))
             if charging {
                 assert(arc.blueComponent > arc.greenComponent && arc.greenComponent > arc.redComponent)
-                assert(center.alphaComponent > 0.5 && center.blueComponent > center.redComponent, "Missing charging bolt")
+                assert(bolt.path!.contains(CGPoint(x: 3, y: 5)))
             } else {
-                assert(center.alphaComponent < 0.1, "Unexpected charging bolt")
                 if level <= 20 { assert(arc.redComponent > 0.9 && arc.greenComponent < 0.5) }
                 else if level <= 60 { assert(arc.redComponent > 0.9 && arc.greenComponent > 0.6) }
                 else { assert(arc.greenComponent > 0.7 && arc.redComponent < 0.4) }
             }
         }
-        print("Passed: red, amber and green thresholds, charging override and bolt")
+        button.presented = false
+        let bolt = button.layer!.sublayers!.compactMap { $0 as? CAShapeLayer }.first!
+        assert(bolt.animation(forKey: "chargingPulse") == nil)
+        button.presented = true
+        button.setCharging(false)
+        assert(bolt.isHidden && bolt.animation(forKey: "chargingPulse") == nil)
+        print("Passed: battery colors, charging pulse, hiding and unplugging")
         print("Passed: percentage, reset and compact dash", mode.rawValue)
     }
 }

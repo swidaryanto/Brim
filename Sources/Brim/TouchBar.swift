@@ -284,29 +284,51 @@ enum SystemControls {
 let touchBarInk = NSColor.white
 let touchBarCyan = NSColor(red: 0.45, green: 0.86, blue: 0.98, alpha: 1)
 
-// Standard mode fills a row of dots from left to right.
-private func drawUsageDots(in frame: NSRect, remaining: Int, color: NSColor, alpha: CGFloat) {
-    let diameter = frame.height
-    let count = max(2, Int(frame.width / 5))
-    let step = (frame.width - diameter) / CGFloat(count - 1)
-    let lit = CGFloat(remaining) * CGFloat(count) / 100
-    for index in 0..<count {
-        let x = frame.minX + CGFloat(index) * step
-        let dot = NSBezierPath(ovalIn: NSRect(x: x, y: frame.minY, width: diameter, height: diameter))
-        let amount = min(1, max(0, lit - CGFloat(index)))
-        if amount < 1 {
-            touchBarInk.withAlphaComponent(0.22 * alpha).setFill()
-            dot.fill()
+final class UsageButton: NSButton {
+    let dots = UsageDotMeter(trackAlpha: 0.22)
+    private var inset: CGFloat = 0
+
+    init() {
+        super.init(frame: .zero)
+        title = ""
+        isBordered = false
+        imagePosition = .imageOnly
+        imageScaling = .scaleNone
+        addSubview(dots)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        guard !dots.isHidden, let image else { return }
+        dots.frame = NSRect(x: bounds.midX - image.size.width / 2 + inset,
+                            y: bounds.midY + (isFlipped ? 7 : -10),
+                            width: image.size.width - inset, height: 3)
+    }
+
+    func configure(logo: NSImage, window: QuotaWindow?, accent: NSColor, stale: Bool,
+                   simple: Bool, animated: Bool) {
+        let wasSimple = dots.isHidden
+        dots.isHidden = simple
+        if simple {
+            image = compactChipImage(logo: logo, window: window, stale: stale)
+            return
         }
-        if amount > 0 {
-            color.withAlphaComponent(alpha * amount).setFill()
-            dot.fill()
-        }
+        let chip = usageChipImage(logo: logo, window: window, stale: stale)
+        image = chip
+        inset = logo.size.width + 7
+        needsLayout = true
+        let remaining = window?.remaining ?? 100
+        let color: NSColor = remaining <= 10 ? .systemRed : remaining <= 20 ? .systemOrange : accent
+        dots.alphaValue = stale ? 0.45 : 1
+        dots.update(window, count: max(2, Int((chip.size.width - inset) / 5)), color: color,
+                    animated: animated && !wasSimple && !stale,
+                    reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 }
 
 // Percentage and reset time above a row of dots in the service's colour.
-func usageChipImage(logo: NSImage, window: QuotaWindow?, accent: NSColor, stale: Bool, now: Date = Date()) -> NSImage {
+private func usageChipImage(logo: NSImage, window: QuotaWindow?, stale: Bool, now: Date = Date()) -> NSImage {
     let percent = window.map { "\($0.remaining)%" } ?? "–"
     // "14.09" today, "Wed 11.53" within 6 days, "26 Nov" further out (a
     // weekday a week away would read as today).
@@ -333,8 +355,6 @@ func usageChipImage(logo: NSImage, window: QuotaWindow?, accent: NSColor, stale:
         if !reset.isEmpty {
             (reset as NSString).draw(at: NSPoint(x: x + percentSize.width + 5, y: 4 + percentSize.height - resetSize.height - 1), withAttributes: small)
         }
-        drawUsageDots(in: NSRect(x: x, y: 22, width: textWidth, height: 3),
-                      remaining: window?.remaining ?? 0, color: remaining <= 20 ? tint : accent, alpha: alpha)
         return true
     }
     return image
@@ -370,12 +390,14 @@ func compactChipImage(logo: NSImage, window: QuotaWindow?, stale: Bool) -> NSIma
     }
 }
 
+private let chargingCyan = NSColor(srgbRed: 69/255, green: 202/255, blue: 1, alpha: 1)
+
 // One continuous ellipse with a gap at the top for the battery level.
 func batteryRingImage(percent: Int, charging: Bool) -> NSImage {
     let level = min(100, max(0, percent))
     let color: NSColor
     switch (charging, level) {
-    case (true, _): color = NSColor(srgbRed: 69/255, green: 202/255, blue: 1, alpha: 1)
+    case (true, _): color = chargingCyan
     case (_, 0...20): color = NSColor(srgbRed: 1, green: 82/255, blue: 85/255, alpha: 1)
     case (_, 21...60): color = NSColor(srgbRed: 1, green: 185/255, blue: 51/255, alpha: 1)
     default: color = NSColor(srgbRed: 55/255, green: 216/255, blue: 126/255, alpha: 1)
@@ -401,18 +423,6 @@ func batteryRingImage(percent: Int, charging: Bool) -> NSImage {
         }
         arc(1, ink: track)
         arc(CGFloat(level) / 100, ink: color)
-        if charging {
-            let bolt = NSBezierPath()
-            bolt.move(to: NSPoint(x: 13.5, y: 18))
-            bolt.line(to: NSPoint(x: 9.5, y: 13.1))
-            bolt.line(to: NSPoint(x: 11.7, y: 13.1))
-            bolt.line(to: NSPoint(x: 10.7, y: 9.4))
-            bolt.line(to: NSPoint(x: 14.6, y: 14.5))
-            bolt.line(to: NSPoint(x: 12.4, y: 14.5))
-            bolt.close()
-            color.setFill()
-            bolt.fill()
-        }
         let label = NSAttributedString(string: String(level), attributes: [
             .font: NSFont.systemFont(ofSize: level == 100 ? 5.5 : 6, weight: .bold),
             .foregroundColor: touchBarInk
@@ -420,6 +430,68 @@ func batteryRingImage(percent: Int, charging: Bool) -> NSImage {
         let size = label.size()
         label.draw(at: NSPoint(x: 12 - size.width / 2, y: 21 - size.height / 2))
         return true
+    }
+}
+
+// Only the bolt moves. The ring and digits stay on the button image.
+final class BatteryButton: NSButton {
+    private let bolt = CAShapeLayer()
+    private var charging = false
+    var presented = false { didSet { updateMotion() } }
+
+    init() {
+        super.init(frame: NSRect(x: 0, y: 0, width: 40, height: 30))
+        title = ""
+        isBordered = false
+        imagePosition = .imageOnly
+        imageScaling = .scaleNone
+        wantsLayer = true
+        let path = CGMutablePath()
+        path.addLines(between: [CGPoint(x: 4.5, y: 9), CGPoint(x: 0.5, y: 4.1),
+                                CGPoint(x: 2.7, y: 4.1), CGPoint(x: 1.7, y: 0.4),
+                                CGPoint(x: 5.6, y: 5.5), CGPoint(x: 3.4, y: 5.5)])
+        path.closeSubpath()
+        bolt.path = path
+        bolt.bounds = CGRect(x: 0, y: 0, width: 6, height: 10)
+        bolt.fillColor = chargingCyan.cgColor
+        bolt.isHidden = true
+        bolt.setAffineTransform(CGAffineTransform(scaleX: 1, y: isFlipped ? -1 : 1))
+        layer?.addSublayer(bolt)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(updateMotion),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        bolt.position = CGPoint(x: bounds.midX, y: bounds.midY + (isFlipped ? 1 : -1))
+        CATransaction.commit()
+    }
+
+    func setCharging(_ active: Bool) {
+        charging = active
+        bolt.isHidden = !active
+        updateMotion()
+    }
+
+    @objc private func updateMotion() {
+        setPulse(charging && presented && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+    }
+
+    private func setPulse(_ enabled: Bool) {
+        let key = "chargingPulse"
+        guard enabled else { bolt.removeAnimation(forKey: key); return }
+        guard bolt.animation(forKey: key) == nil else { return }
+        let pulse = CABasicAnimation(keyPath: "opacity")
+        pulse.fromValue = 1
+        pulse.toValue = 0.42
+        pulse.duration = 0.7
+        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        pulse.autoreverses = true
+        pulse.repeatCount = .infinity
+        bolt.add(pulse, forKey: key)
     }
 }
 
@@ -765,11 +837,11 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     private let open: () -> Void
     private let bar = NSTouchBar()
     private var tray: NSCustomTouchBarItem?
-    private let claudeButton = UsageTouchBar.plainButton()
-    private let grokButton = UsageTouchBar.plainButton()
-    private let neonButton = UsageTouchBar.plainButton()
-    private let codexButton = UsageTouchBar.plainButton()
-    private let battery = UsageTouchBar.plainButton()
+    private let claudeButton = UsageButton()
+    private let grokButton = UsageButton()
+    private let neonButton = UsageButton()
+    private let codexButton = UsageButton()
+    private let battery = BatteryButton()
     private let batteryMenu = BatteryMenu()
     private let playingLabel = NSTextField(labelWithString: "")
     private let brightness = LevelControl(label: "Brightness", title: "Display") { _ in "sun.max.fill" }
@@ -779,7 +851,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     private let playPause = PlayPauseView()
     private var clock: Timer?
     private(set) var isShown = false
-    private var minimized = false
+    private var minimized = false { didSet { battery.presented = isShown && !minimized } }
     private var last: (claude: QuotaWindow?, claudeStale: Bool, grok: QuotaWindow?, grokStale: Bool, gemini: QuotaWindow?, geminiStale: Bool, codex: QuotaWindow?, codexStale: Bool) = (nil, true, nil, true, nil, true, nil, true)
 
     init(open: @escaping () -> Void) {
@@ -821,6 +893,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     }
     func updateBattery(_ state: PowerWatch.State?) {
         batteryMenu.update(state)
+        battery.setCharging(state?.charging == true)
         battery.isHidden = state == nil
         guard let state else { return }
         battery.image = batteryRingImage(percent: state.percent, charging: state.charging)
@@ -828,13 +901,6 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         battery.setAccessibilityLabel("Battery, \(state.percent) percent\(status)")
     }
 
-    private static func plainButton() -> NSButton {
-        let button = NSButton(title: "", target: nil, action: nil)
-        button.isBordered = false
-        button.imagePosition = .imageOnly
-        button.imageScaling = .scaleNone
-        return button
-    }
     // Claude, Grok Bot, Neon and Codex; a nil service hides its chip.
     // Simple style: logo and gauge only, no % or reset time.
     var simple = false { didSet { if simple != oldValue { redrawChips() } } }
@@ -845,24 +911,21 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         redrawChips()
     }
     private func redrawChips() {
+        let animate = isShown && !minimized
         let iconSize: CGFloat = simple ? 15 : 14
-        claudeButton.image = simple
-            ? compactChipImage(logo: claudeMascotImage(height: 13), window: last.claude, stale: last.claudeStale)
-            : usageChipImage(logo: claudeMascotImage(height: 12), window: last.claude, accent: Self.claudeOrange, stale: last.claudeStale)
+        claudeButton.configure(logo: claudeMascotImage(height: simple ? 13 : 12), window: last.claude,
+                               accent: Self.claudeOrange, stale: last.claudeStale, simple: simple, animated: animate)
         claudeButton.setAccessibilityLabel(last.claude.map { "Claude, \($0.remaining) percent left in 5 hours" } ?? "Claude usage")
-        grokButton.image = simple
-            ? compactChipImage(logo: grokAppIconImage(size: iconSize), window: last.grok, stale: last.grokStale)
-            : usageChipImage(logo: grokAppIconImage(size: iconSize), window: last.grok, accent: Self.grokGreen, stale: last.grokStale)
+        grokButton.configure(logo: grokAppIconImage(size: iconSize), window: last.grok,
+                               accent: Self.grokGreen, stale: last.grokStale, simple: simple, animated: animate)
         grokButton.setAccessibilityLabel(last.grok.map { "Grok Bot, \($0.remaining) percent left this week" } ?? "Grok Bot usage unavailable")
         neonButton.isHidden = last.gemini == nil
-        neonButton.image = simple
-            ? compactChipImage(logo: antigravityImage(size: iconSize, color: true), window: last.gemini, stale: last.geminiStale)
-            : usageChipImage(logo: antigravityImage(size: iconSize, color: true), window: last.gemini, accent: Self.neonBlue, stale: last.geminiStale)
+        neonButton.configure(logo: antigravityImage(size: iconSize, color: true), window: last.gemini,
+                               accent: Self.neonBlue, stale: last.geminiStale, simple: simple, animated: animate)
         neonButton.setAccessibilityLabel(last.gemini.map { "Neon, \($0.remaining) percent left" } ?? "Neon usage")
         codexButton.isHidden = last.codex == nil
-        codexButton.image = simple
-            ? compactChipImage(logo: codexMarkImage(size: iconSize, tint: .white), window: last.codex, stale: last.codexStale)
-            : usageChipImage(logo: codexMarkImage(size: iconSize, tint: .white), window: last.codex, accent: touchBarInk, stale: last.codexStale)
+        codexButton.configure(logo: codexMarkImage(size: iconSize, tint: .white), window: last.codex,
+                               accent: touchBarInk, stale: last.codexStale, simple: simple, animated: animate)
         codexButton.setAccessibilityLabel(last.codex.map { "Codex, \($0.remaining) percent left" } ?? "Codex usage")
     }
     // Meters and what is playing, every 5 seconds while shown.
@@ -899,6 +962,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     }
     func hide() {
         guard isShown else { return }
+        battery.presented = false
         batteryMenu.dismiss()
         clock?.invalidate()
         PrivateTouchBar.call("dismissSystemModalTouchBar:", bar)

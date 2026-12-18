@@ -12,6 +12,7 @@
 
 - **Menu bar pills:** one per service, shaped like the macOS microphone indicator, filling with the % left. They fade when the numbers are old.
 - **Notch panel:** click a pill and a black panel springs out of the notch (or the top of the screen on Macs without one). It shows Claude's 5-hour % left, Grok Bot's weekly % left, Gemini Neon (Antigravity / T3) % left, and Codex's 5-hour % left with reset times. **Details** adds Claude's other limits, your Claude Code activity, Grok Bot's weekly balance and plan (plus a breakdown when available), and Codex's weekly / extra limits.
+- **Usage dots** in the panel and standard Touch Bar fade from right to left as quota is spent. When a limit resets, the dots refill from left to right. Unchanged readings stay still. Reduce Motion uses a brief crossfade.
 - **Alerts:** a notification at 80% and 95% used, once per reset period.
 - **Claude countdown:** when a Claude limit is used up, a small tab counts down to the reset ("Claude back in 12m"), then pops "Claude is back".
 
@@ -49,7 +50,7 @@
 - **Brightness and volume:** Touch Bar changes show as a small tab at the top of the screen instead of the big on-screen box.
 
 **Touch Bar (optional)**
-- Takes over the whole Touch Bar like [Pock](https://pock.app): esc, a usage chip per service, the Mac’s battery percentage, play/pause, and brightness and volume meters you can slide. Usage dots sit below each percentage. Simple mode pairs each logo with a vertical battery-style gauge. In both styles the ring left of Play is green above 60%, amber from 21% to 60%, and red at 20% or below. While charging, it turns cyan and shows a lightning bolt. Tap the ring to see charge, power source, estimated time to full when available, and Low Power Mode. The menu also opens Battery Settings, Battery Health, and Activity Monitor.
+- Takes over the whole Touch Bar like [Pock](https://pock.app): esc, a usage chip per service, the Mac’s battery percentage, play/pause, and brightness and volume meters you can slide. Usage dots sit below each percentage. Simple mode pairs each logo with a vertical battery-style gauge. In both styles the ring left of Play is green above 60%, amber from 21% to 60%, and red at 20% or below. While charging, it turns cyan and shows a gently pulsing lightning bolt. The bolt stays still when Reduce Motion is enabled. Tap the ring to see charge, power source, estimated time to full when available, and Low Power Mode. The menu also opens Battery Settings, Battery Health, and Activity Monitor.
 
 <p align="center"><img src="docs/touchbar.png" alt="Brim on the Touch Bar: esc, usage chips, play button, brightness and volume meters" width="900"></p>
 <p align="center"><img src="docs/touchbar-simple.png" alt="Brim on the Touch Bar, simple style with logos and vertical gauges" width="900"></p>
