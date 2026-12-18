@@ -1,0 +1,29 @@
+README.md
+  s_f1c2f2f1028c57::t_878cf1dd4f2bbc 52
+Sources/Brim/TouchBar.swift
+  s_f1c2f2f1028c57::t_878cf1dd4f2bbc 754-755,780-782,805,884
+scripts/test-battery.sh
+  s_f1c2f2f1028c57::t_1c1272ef52a407 8-9,23-39,55,57
+  s_f1c2f2f1028c57::t_bffcb3a544bd27 1-7,10-22,40-54,56,58-59
+Sources/Brim/BatteryMenu.swift
+  s_f1c2f2f1028c57::t_878cf1dd4f2bbc 1-6,8-15,25-33,43-63,66,68,70-101
+  s_f1c2f2f1028c57::t_1c1272ef52a407 7,16-24,34-42,64-65,67,69
+Sources/Brim/Power.swift
+  s_f1c2f2f1028c57::t_878cf1dd4f2bbc 40,45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7ef2ccd98e7ee4b44f2e1bcc7939479828312436",
+  "prompts": {},
+  "sessions": {
+    "s_f1c2f2f1028c57": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e77-097c-7f93-87f7-dff05d768c6f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
