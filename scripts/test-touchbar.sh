@@ -9,6 +9,19 @@ cat Sources/Brim/UsageDots.swift >> "$test_file"
 sed -n '/^let touchBarInk /,/^final class MeterView/{ /^final class MeterView/!p; }' Sources/Brim/TouchBar.swift >> "$test_file"
 cat >> "$test_file" <<'SWIFT'
 let app = NSApplication.shared
+let dateTime = TouchBarClock()
+let midnight = Calendar.current.startOfDay(for: Date())
+let before = midnight.addingTimeInterval(-60)
+dateTime.update(at: before)
+let previous = dateTime.stringValue
+assert(previous.hasSuffix(before.formatted(date: .omitted, time: .shortened)))
+dateTime.update(at: midnight)
+let today = midnight.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+assert(previous != dateTime.stringValue && dateTime.stringValue.hasPrefix(today))
+assert(dateTime.stringValue == today + "\n" + midnight.formatted(date: .omitted, time: .shortened))
+assert(dateTime.alignment == .right && dateTime.intrinsicContentSize.height >= 18)
+assert(dateTime.intrinsicContentSize.height <= 30 && dateTime.intrinsicContentSize.width > 0)
+print("Passed: Touch Bar date and time at midnight", dateTime.stringValue, dateTime.intrinsicContentSize)
 let logo = NSImage(size: NSSize(width: 14, height: 14))
 let quota = QuotaWindow(seconds: 18000, used: 42, reset: Date())
 // Sample only the lettering above the horizontal gauge. Multiply by alpha

@@ -5,7 +5,8 @@ import CoreAudio
 // Touch Bar mode, in the style of Pock: the whole Touch Bar is ours, over
 // every app. Left to right: esc, a usage chip per service (logo, % left,
 // reset time and a thin meter; tap opens the panel), what is playing when
-// macOS shares it, an animated play/pause button, brightness and volume (one icon each:
+// macOS shares it, date and time, battery, an animated play/pause button,
+// brightness and volume (one icon each:
 // slide on it to change, tap for a slider), and a button
 // that hands the Touch Bar back to the front app (a
 // mascot button in the Control Strip brings this bar back).
@@ -391,6 +392,42 @@ func compactChipImage(logo: NSImage, window: QuotaWindow?, stale: Bool) -> NSIma
 }
 
 private let chargingCyan = NSColor(srgbRed: 69/255, green: 202/255, blue: 1, alpha: 1)
+
+// Match the Mac's local date order and 12/24-hour preference.
+final class TouchBarClock: NSTextField {
+    init() {
+        super.init(frame: .zero)
+        isBezeled = false
+        isEditable = false
+        isSelectable = false
+        drawsBackground = false
+        usesSingleLineMode = false
+        maximumNumberOfLines = 2
+        alignment = .right
+        setContentCompressionResistancePriority(.required, for: .horizontal)
+        update()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func update(at now: Date = Date()) {
+        let date = now.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        let time = now.formatted(date: .omitted, time: .shortened)
+        guard stringValue != date + "\n" + time else { return }
+        let label = NSMutableAttributedString(string: date + "\n", attributes: [
+            .font: NSFont.systemFont(ofSize: 7, weight: .medium),
+            .foregroundColor: touchBarInk.withAlphaComponent(0.8)
+        ])
+        label.append(NSAttributedString(string: time, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 8, weight: .semibold),
+            .foregroundColor: touchBarInk
+        ]))
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .right
+        label.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: label.length))
+        attributedStringValue = label
+        setAccessibilityLabel(now.formatted(date: .complete, time: .shortened))
+    }
+}
 
 // One continuous ellipse with a gap at the top for the battery level.
 func batteryRingImage(percent: Int, charging: Bool) -> NSImage {
@@ -828,6 +865,7 @@ final class PlayPauseView: NSView {
 final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     private static func id(_ name: String) -> NSTouchBarItem.Identifier { .init("id.septian.brim.\(name)") }
     private static let trayID = id("tray"), escID = id("esc"), claudeID = id("claude"), grokID = id("grok"), neonID = id("neon"), codexID = id("codex")
+    private static let dateTimeID = id("dateTime")
     private static let batteryID = id("battery")
     private static let playingID = id("playing"), mediaID = id("media"), brightnessID = id("brightness"), volumeID = id("volume")
     private static let handBackID = id("handback")
@@ -841,6 +879,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     private let grokButton = UsageButton()
     private let neonButton = UsageButton()
     private let codexButton = UsageButton()
+    private let dateTime = TouchBarClock()
     private let battery = BatteryButton()
     private let batteryMenu = BatteryMenu()
     private let playingLabel = NSTextField(labelWithString: "")
@@ -889,7 +928,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         bar.delegate = self
         bar.defaultItemIdentifiers = [Self.escID, .fixedSpaceSmall, Self.claudeID, .fixedSpaceSmall,
                                       Self.grokID, .fixedSpaceSmall, Self.neonID, .fixedSpaceSmall, Self.codexID, .flexibleSpace,
-                                      Self.playingID, Self.batteryID, .fixedSpaceSmall, Self.mediaID, .fixedSpaceSmall, Self.volumeID, .fixedSpaceSmall, Self.brightnessID, .fixedSpaceSmall, Self.handBackID]
+                                      Self.playingID, .fixedSpaceSmall, Self.dateTimeID, .fixedSpaceSmall, Self.batteryID, .fixedSpaceSmall, Self.mediaID, .fixedSpaceSmall, Self.volumeID, .fixedSpaceSmall, Self.brightnessID, .fixedSpaceSmall, Self.handBackID]
     }
     func updateBattery(_ state: PowerWatch.State?) {
         batteryMenu.update(state)
@@ -930,6 +969,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     }
     // Meters and what is playing, every 5 seconds while shown.
     private func tick() {
+        dateTime.update()
         if let value = SystemControls.brightness { brightness.value = value }
         if let value = SystemControls.volume { volume.value = SystemControls.muted ? 0 : value }
         SystemControls.nowPlaying { [weak self] title, playing in
@@ -958,7 +998,13 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         minimized = false
         tick()
         clock?.invalidate()
-        clock = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in self?.tick() }
+        // Align the existing five-second tick with minute boundaries.
+        let next = (floor(Date().timeIntervalSince1970 / 5) + 1) * 5
+        let timer = Timer(fire: Date(timeIntervalSince1970: next), interval: 5, repeats: true) { [weak self] _ in
+            self?.tick()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        clock = timer
     }
     func hide() {
         guard isShown else { return }
@@ -1008,6 +1054,12 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         case Self.neonID: item.view = neonButton
         case Self.codexID: item.view = codexButton
         case Self.playingID: item.view = playingLabel
+        case Self.dateTimeID:
+            // Match the visible inset of the centered Play glyph in its 40pt slot.
+            let slot = NSStackView(views: [dateTime])
+            slot.alignment = .centerY
+            slot.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 12)
+            item.view = slot
         case Self.batteryID: item.view = battery
         case Self.mediaID:
             item.view = playPause
