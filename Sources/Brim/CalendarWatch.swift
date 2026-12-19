@@ -2,7 +2,7 @@ import AppKit
 import EventKit
 import SwiftUI
 
-// Reads timed Calendar events and fires soon / start island moments (not a calendar tab).
+// Reads timed Calendar events for the Meetings tab and fires soon / start island moments.
 enum MeetingSettings {
     private static let prefix = "meetings."
 
