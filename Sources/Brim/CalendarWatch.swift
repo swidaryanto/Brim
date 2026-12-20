@@ -317,7 +317,11 @@ final class CalendarWatch: ObservableObject {
         let matches = regex.matches(in: text, range: range)
         var urls: [URL] = []
         for match in matches {
-            guard let r = Range(match.range, in: text), let url = URL(string: String(text[r])) else { continue }
+            guard let r = Range(match.range, in: text) else { continue }
+            // Notes wrap links in punctuation: "(https://…)", "https://…."
+            var raw = String(text[r])
+            while let last = raw.last, ".,;:!?)]}'\"".contains(last) { raw.removeLast() }
+            guard let url = URL(string: raw) else { continue }
             urls.append(url)
         }
         if preferMeet, let meet = urls.first(where: { $0.host?.contains("meet.google") == true }) { return meet }
