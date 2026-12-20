@@ -23,6 +23,16 @@ let zoomOnly = "Join <https://zoom.us/j/999>"
 assert(CalendarWatch.urlInText(zoomOnly, preferMeet: true)?.absoluteString == "https://zoom.us/j/999")
 let quoted = "Link: \"https://teams.microsoft.com/l/meetup-join/1\""
 assert(CalendarWatch.urlInText(quoted, preferMeet: true)?.host == "teams.microsoft.com")
+// Notes often end a sentence or wrap the link. The Join button needs the bare URL.
+assert(CalendarWatch.urlInText("Join https://zoom.us/j/123.", preferMeet: false)?.absoluteString == "https://zoom.us/j/123")
+assert(CalendarWatch.urlInText("Join (https://meet.google.com/abc-defg-hij)", preferMeet: true)?.absoluteString == "https://meet.google.com/abc-defg-hij")
+assert(CalendarWatch.urlInText("Link: https://zoom.us/j/999, then wait", preferMeet: false)?.absoluteString == "https://zoom.us/j/999")
+assert(CalendarWatch.urlInText("See https://teams.microsoft.com/l/meetup-join/1!", preferMeet: true)?.absoluteString == "https://teams.microsoft.com/l/meetup-join/1")
+assert(CalendarWatch.urlInText("Markdown [Join](https://meet.google.com/abc-defg-hij)", preferMeet: true)?.absoluteString == "https://meet.google.com/abc-defg-hij")
+assert(CalendarWatch.urlInText("https://zoom.us/j/123?pwd=ab.cd", preferMeet: false)?.absoluteString == "https://zoom.us/j/123?pwd=ab.cd", "a period inside the query stays")
+let wrappedMeet = "Zoom https://zoom.us/j/123. Meet (https://meet.google.com/abc-defg-hij)."
+assert(CalendarWatch.urlInText(wrappedMeet, preferMeet: true)?.absoluteString == "https://meet.google.com/abc-defg-hij")
+assert(CalendarWatch.urlInText(wrappedMeet, preferMeet: false)?.absoluteString == "https://zoom.us/j/123")
 
 assert(CalendarWatch.shortHost(URL(string: "https://www.zoom.us/j/1")) == "zoom.us")
 assert(CalendarWatch.shortHost(URL(string: "https://meet.google.com/abc")) == "meet.google.com")
