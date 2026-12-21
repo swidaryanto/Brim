@@ -1299,11 +1299,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
     // Where usage shows: the menu bar (default) or the whole Touch Bar.
     private static let displayKey = "showIn"
+    private static let touchBarDotsKey = "touchBarShowDots"
     private var display: String { UserDefaults.standard.string(forKey: Self.displayKey) ?? "menuBar" }
     private var showInTouchBar: Bool { display.hasPrefix("touchBar") && PrivateTouchBar.isAvailable }
     private lazy var usageBar = UsageTouchBar(open: { [weak self] in self?.togglePopover() })
     private func applyDisplayMode() {
         statusItem.isVisible = !showInTouchBar
+        usageBar.showDots = touchBarDots
         usageBar.simple = display == "touchBarSimple"
         if showInTouchBar { usageBar.show() } else { usageBar.hide() }
         updateMenuBar()
@@ -2249,6 +2251,10 @@ extension AppDelegate: BrimSettingsDelegate {
     func setVoiceAI(_ on: Bool) { voiceTyping.setAI(on) }
     func setVoiceEngine(_ engine: String) { voiceTyping.setEngine(engine) }
     func setDisplayMode(_ mode: String) { setDisplay(mode) }
+    func setTouchBarDots(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Self.touchBarDotsKey)
+        usageBar.showDots = on
+    }
     func setHideMenuBarIcons(_ on: Bool) { setHideMenuBarIconsEnabled(on) }
     func setMenuBarNumberStyle(_ style: String) { setMenuBarNumberStyleValue(style) }
     func disconnectTodoist() { todoist.disconnect() }
@@ -2264,6 +2270,7 @@ extension AppDelegate: BrimSettingsDelegate {
     var todoistConnected: Bool { todoist.connected }
     var touchBarAvailable: Bool { PrivateTouchBar.isAvailable }
     var displayMode: String { display }
+    var touchBarDots: Bool { UserDefaults.standard.object(forKey: Self.touchBarDotsKey) as? Bool ?? true }
     var hideMenuBarIcons: Bool { menuBarIconsHidden }
     var menuBarNumberStyle: String { menuBarNumberStyleValue }
     var voiceSupported: Bool { VoiceTyping.supported }

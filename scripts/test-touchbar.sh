@@ -24,6 +24,22 @@ assert(dateTime.intrinsicContentSize.height <= 30 && dateTime.intrinsicContentSi
 print("Passed: Touch Bar date and time at midnight", dateTime.stringValue, dateTime.intrinsicContentSize)
 let logo = NSImage(size: NSSize(width: 14, height: 14))
 let quota = QuotaWindow(seconds: 18000, used: 42, reset: Date())
+let cached = UsageButton()
+var logoLoads = 0
+func makeLogo() -> NSImage { logoLoads += 1; return logo }
+func refreshChip(_ now: Date, stale: Bool = false) {
+    let reading = QuotaWindow(seconds: 18000, used: 42, reset: midnight.addingTimeInterval(3600))
+    cached.configure(logo: makeLogo(), window: reading, accent: .white, stale: stale, simple: false, animated: false, now: now)
+}
+refreshChip(before)
+let original = cached.image
+refreshChip(before.addingTimeInterval(5))
+assert(logoLoads == 1 && cached.image === original)
+refreshChip(midnight)
+assert(logoLoads == 2 && cached.image !== original)
+refreshChip(midnight, stale: true)
+assert(logoLoads == 3)
+print("Passed: unchanged chips reuse the image and midnight and stale changes refresh it")
 // Sample only the lettering above the horizontal gauge. Multiply by alpha
 // to measure the brightness that reaches the black Touch Bar surface.
 func peak(_ image: NSImage, from: Int, to: Int) -> CGFloat {
@@ -37,6 +53,15 @@ func peak(_ image: NSImage, from: Int, to: Int) -> CGFloat {
         }
     }
     return brightest
+}
+func textCenter(_ image: NSImage, from: Int, to: Int) -> CGFloat {
+    let pixels = NSBitmapImageRep(data: image.tiffRepresentation!)!
+    let scale = pixels.pixelsHigh / 30
+    let rows = (0..<pixels.pixelsHigh).filter { y in
+        (from * scale..<to * scale).contains { x in pixels.colorAt(x: x, y: y)!.alphaComponent > 0.15 }
+    }
+    assert(!rows.isEmpty)
+    return CGFloat(rows.first! + rows.last! + 1) / CGFloat(2 * scale)
 }
 func checkMotion(count: Int) {
     let meter = UsageDotMeter(trackAlpha: 0.16)
@@ -87,7 +112,25 @@ for mode in [NSAppearance.Name.aqua, .darkAqua, .aqua] {
         assert(tracks[1].frame.minX > tracks[0].frame.maxX)
         assert(peak(chip, from: 21, to: 42) > 0.7, "Percentage too dark")
         assert(peak(chip, from: 50, to: Int(chip.size.width)) > 0.48, "Reset time too dark")
-        usage.configure(logo: logo, window: quota, accent: .white, stale: false, simple: true, animated: true)
+        func standard(_ reading: QuotaWindow, dots: Bool) {
+            usage.configure(logo: logo, window: reading, accent: .white, stale: false,
+                            simple: false, showDots: dots, animated: true)
+        }
+        standard(quota, dots: false)
+        let centered = usage.image!
+        assert(usage.dots.isHidden && centered !== chip && centered.size == chip.size)
+        assert(abs(textCenter(centered, from: 21, to: 42) - 15) < 2)
+        assert(abs(textCenter(centered, from: 50, to: Int(chip.size.width)) - 15) < 2)
+        standard(quota, dots: false)
+        assert(usage.image === centered)
+        let changed = QuotaWindow(seconds: 18000, used: 69, reset: quota.reset)
+        standard(changed, dots: false)
+        standard(changed, dots: true)
+        assert(!usage.dots.isHidden && usage.image!.size == chip.size)
+        assert(usage.dots.layer!.sublayers!.allSatisfy { $0.sublayers![0].animation(forKey: "quota") == nil })
+        standard(quota, dots: false)
+        usage.configure(logo: logo, window: quota, accent: .white, stale: false, simple: true, showDots: false, animated: true)
+        print("Passed: text-only centering, cache, restoring dots without replay and switching to Simple")
         assert(usage.dots.isHidden)
         let gauge = NSBitmapImageRep(data: usage.image!.tiffRepresentation!)!
         let gaugeScale = gauge.pixelsHigh / 30

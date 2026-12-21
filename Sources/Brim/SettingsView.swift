@@ -14,6 +14,7 @@ protocol BrimSettingsDelegate: AnyObject {
     func setVoiceAI(_ on: Bool)
     func setVoiceEngine(_ engine: String)
     func setDisplayMode(_ mode: String)
+    func setTouchBarDots(_ on: Bool)
     func setHideMenuBarIcons(_ on: Bool)
     func setMenuBarNumberStyle(_ style: String)
     func disconnectTodoist()
@@ -29,6 +30,7 @@ protocol BrimSettingsDelegate: AnyObject {
     var todoistConnected: Bool { get }
     var touchBarAvailable: Bool { get }
     var displayMode: String { get }
+    var touchBarDots: Bool { get }
     var hideMenuBarIcons: Bool { get }
     var menuBarNumberStyle: String { get }
     var voiceSupported: Bool { get }
@@ -51,6 +53,7 @@ final class PanelSettingsStore: ObservableObject {
     @Published var voiceAI = false
     @Published var voiceEngine = "whisper"
     @Published var displayMode = "menuBar"
+    @Published var touchBarDots = true
     @Published var hideMenuBarIcons = false
     @Published var menuBarNumberStyle = "standard"
     @Published var todoistConnected = false
@@ -78,6 +81,7 @@ final class PanelSettingsStore: ObservableObject {
         voiceAI = delegate.voiceAI
         voiceEngine = delegate.voiceEngine
         displayMode = delegate.displayMode
+        touchBarDots = delegate.touchBarDots
         hideMenuBarIcons = delegate.hideMenuBarIcons
         menuBarNumberStyle = delegate.menuBarNumberStyle
         todoistConnected = delegate.todoistConnected
@@ -100,6 +104,7 @@ final class PanelSettingsStore: ObservableObject {
     func applyVoiceAI(_ on: Bool) { apply { delegate?.setVoiceAI(on) } }
     func applyVoiceEngine(_ engine: String) { apply { delegate?.setVoiceEngine(engine) } }
     func applyDisplayMode(_ mode: String) { apply { delegate?.setDisplayMode(mode) } }
+    func applyTouchBarDots(_ on: Bool) { apply { delegate?.setTouchBarDots(on) } }
     func applyHideMenuBarIcons(_ on: Bool) { apply { delegate?.setHideMenuBarIcons(on) } }
     func applyMenuBarNumberStyle(_ style: String) { apply { delegate?.setMenuBarNumberStyle(style) } }
 }
@@ -228,7 +233,10 @@ struct PanelSettingsView: View {
             if store.touchBarAvailable {
                 group("Usage chips") {
                     displayPicker
-                    if store.displayMode == "menuBar" {
+                    if store.displayMode == "touchBar" {
+                        divider()
+                        rowToggle("Show dots", $store.touchBarDots) { store.applyTouchBarDots($0) }
+                    } else if store.displayMode == "menuBar" {
                         divider()
                         rowToggle("Hide icons", $store.hideMenuBarIcons) { store.applyHideMenuBarIcons($0) }
                         if store.hideMenuBarIcons {

@@ -285,6 +285,16 @@ enum SystemControls {
 let touchBarInk = NSColor.white
 let touchBarCyan = NSColor(red: 0.45, green: 0.86, blue: 0.98, alpha: 1)
 
+// Use a weekday within six days, then a date to avoid ambiguous weekdays.
+private func resetLabel(_ reset: Date?, now: Date) -> String {
+    reset.map { date in
+        let time = date.formatted(date: .omitted, time: .shortened)
+        if Calendar.current.isDate(date, inSameDayAs: now) { return time }
+        if date.timeIntervalSince(now) < 6 * 86400 { return date.formatted(.dateTime.weekday(.abbreviated)) + " " + time }
+        return date.formatted(.dateTime.day().month(.abbreviated))
+    } ?? ""
+}
+
 final class UsageButton: NSButton {
     let dots = UsageDotMeter(trackAlpha: 0.22)
     private var inset: CGFloat = 0
@@ -307,38 +317,49 @@ final class UsageButton: NSButton {
                             width: image.size.width - inset, height: 3)
     }
 
-    func configure(logo: NSImage, window: QuotaWindow?, accent: NSColor, stale: Bool,
-                   simple: Bool, animated: Bool) {
-        let wasSimple = dots.isHidden
-        dots.isHidden = simple
+    // Each button owns one provider, with a fixed logo and accent per layout.
+    private struct Display: Equatable {
+        let remaining: Int?
+        let reset: Date?
+        let label: String
+        let stale: Bool
+        let simple: Bool
+        let showDots: Bool
+    }
+    private var displayed: Display?
+
+    func configure(logo: @autoclosure () -> NSImage, window: QuotaWindow?, accent: NSColor, stale: Bool,
+                   simple: Bool, showDots: Bool = true, animated: Bool, now: Date = Date()) {
+        let label = simple ? "" : resetLabel(window?.reset, now: now)
+        let drawDots = showDots && !simple
+        let next = Display(remaining: window?.remaining, reset: window?.reset, label: label,
+                           stale: stale, simple: simple, showDots: drawDots)
+        guard next != displayed else { return }
+        displayed = next
+        let logo = logo()
+        let wasHidden = dots.isHidden
+        dots.isHidden = !drawDots
         if simple {
             image = compactChipImage(logo: logo, window: window, stale: stale)
             return
         }
-        let chip = usageChipImage(logo: logo, window: window, stale: stale)
+        let chip = usageChipImage(logo: logo, window: window, stale: stale, reset: label, showDots: drawDots)
         image = chip
+        guard drawDots else { return }
         inset = logo.size.width + 7
         needsLayout = true
         let remaining = window?.remaining ?? 100
         let color: NSColor = remaining <= 10 ? .systemRed : remaining <= 20 ? .systemOrange : accent
         dots.alphaValue = stale ? 0.45 : 1
         dots.update(window, count: max(2, Int((chip.size.width - inset) / 5)), color: color,
-                    animated: animated && !wasSimple && !stale,
+                    animated: animated && !wasHidden && !stale,
                     reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 }
 
-// Percentage and reset time above a row of dots in the service's colour.
-private func usageChipImage(logo: NSImage, window: QuotaWindow?, stale: Bool, now: Date = Date()) -> NSImage {
+// Keep the chip width fixed when centering the text without a meter.
+private func usageChipImage(logo: NSImage, window: QuotaWindow?, stale: Bool, reset: String, showDots: Bool) -> NSImage {
     let percent = window.map { "\($0.remaining)%" } ?? "–"
-    // "14.09" today, "Wed 11.53" within 6 days, "26 Nov" further out (a
-    // weekday a week away would read as today).
-    let reset = window?.reset.map { date in
-        let time = date.formatted(date: .omitted, time: .shortened)
-        if Calendar.current.isDate(date, inSameDayAs: now) { return time }
-        if date.timeIntervalSince(now) < 6 * 86400 { return date.formatted(.dateTime.weekday(.abbreviated)) + " " + time }
-        return date.formatted(.dateTime.day().month(.abbreviated))
-    } ?? ""
     let remaining = window?.remaining ?? 100
     let ink = touchBarInk
     let tint: NSColor = remaining <= 10 ? .systemRed : remaining <= 20 ? .systemOrange : ink
@@ -352,9 +373,10 @@ private func usageChipImage(logo: NSImage, window: QuotaWindow?, stale: Bool, no
         let alpha: CGFloat = stale ? 0.45 : 1
         logo.draw(in: NSRect(x: 0, y: (30 - logo.size.height) / 2, width: logoWidth, height: logo.size.height), from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: true, hints: nil)
         let x = logoWidth + 7
-        (percent as NSString).draw(at: NSPoint(x: x, y: 4), withAttributes: big.merging([.foregroundColor: tint.withAlphaComponent(alpha)]) { $1 })
+        let y: CGFloat = showDots ? 4 : (size.height - percentSize.height) / 2
+        (percent as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: big.merging([.foregroundColor: tint.withAlphaComponent(alpha)]) { $1 })
         if !reset.isEmpty {
-            (reset as NSString).draw(at: NSPoint(x: x + percentSize.width + 5, y: 4 + percentSize.height - resetSize.height - 1), withAttributes: small)
+            (reset as NSString).draw(at: NSPoint(x: x + percentSize.width + 5, y: y + percentSize.height - resetSize.height - 1), withAttributes: small)
         }
         return true
     }
@@ -942,6 +964,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
 
     // Claude, Grok Bot, Neon and Codex; a nil service hides its chip.
     // Simple style: logo and gauge only, no % or reset time.
+    var showDots = true { didSet { if showDots != oldValue && !simple { redrawChips() } } }
     var simple = false { didSet { if simple != oldValue { redrawChips() } } }
     func update(claude: QuotaWindow?, claudeStale: Bool, grok: QuotaWindow?, grokStale: Bool,
                 gemini: QuotaWindow? = nil, geminiStale: Bool = true,
@@ -953,18 +976,18 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         let animate = isShown && !minimized
         let iconSize: CGFloat = simple ? 15 : 14
         claudeButton.configure(logo: claudeMascotImage(height: simple ? 13 : 12), window: last.claude,
-                               accent: Self.claudeOrange, stale: last.claudeStale, simple: simple, animated: animate)
+                               accent: Self.claudeOrange, stale: last.claudeStale, simple: simple, showDots: showDots, animated: animate)
         claudeButton.setAccessibilityLabel(last.claude.map { "Claude, \($0.remaining) percent left in 5 hours" } ?? "Claude usage")
         grokButton.configure(logo: grokAppIconImage(size: iconSize), window: last.grok,
-                               accent: Self.grokGreen, stale: last.grokStale, simple: simple, animated: animate)
+                               accent: Self.grokGreen, stale: last.grokStale, simple: simple, showDots: showDots, animated: animate)
         grokButton.setAccessibilityLabel(last.grok.map { "Grok Bot, \($0.remaining) percent left this week" } ?? "Grok Bot usage unavailable")
         neonButton.isHidden = last.gemini == nil
         neonButton.configure(logo: antigravityImage(size: iconSize, color: true), window: last.gemini,
-                               accent: Self.neonBlue, stale: last.geminiStale, simple: simple, animated: animate)
+                               accent: Self.neonBlue, stale: last.geminiStale, simple: simple, showDots: showDots, animated: animate)
         neonButton.setAccessibilityLabel(last.gemini.map { "Neon, \($0.remaining) percent left" } ?? "Neon usage")
         codexButton.isHidden = last.codex == nil
         codexButton.configure(logo: codexMarkImage(size: iconSize, tint: .white), window: last.codex,
-                               accent: touchBarInk, stale: last.codexStale, simple: simple, animated: animate)
+                               accent: touchBarInk, stale: last.codexStale, simple: simple, showDots: showDots, animated: animate)
         codexButton.setAccessibilityLabel(last.codex.map { "Codex, \($0.remaining) percent left" } ?? "Codex usage")
     }
     // Meters and what is playing, every 5 seconds while shown.

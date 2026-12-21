@@ -1,0 +1,63 @@
+# Brim development knowledge base
+
+Brim is a native macOS app for checking AI usage, controlling music, managing tasks and meetings, and dictating in Indonesian or English. The main surfaces are the notch panel, menu bar, and optional Touch Bar.
+
+## Start here
+
+1. Read this file, then run `git status -sb` and `git log -5 --oneline`. Preserve unrelated work. Check the implementation if a note conflicts with the current branch.
+2. Use [README.md](README.md) for product behavior, provider details, permissions and limitations. See [INSTALL.md](INSTALL.md) for setup. Keep development decisions and handoffs in this file.
+3. Before finishing a development task, update the affected sections here and add a short entry under **Handoff log**. Include the update in the same change as the implementation. Correct outdated guidance instead of retaining conflicting instructions.
+
+## Build, test and install
+
+[Package.swift](Package.swift) defines a Swift Package Manager executable targeting macOS 14+ in Swift 5 language mode. Voice typing requires macOS 26+. Run commands from the repository root.
+
+```zsh
+# Match the installer workaround for a missing SwiftUI macro plugin in the macOS 27 CLT SDK.
+if [[ "$(xcode-select -p)" == /Library/Developer/CommandLineTools && -d /Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk ]]; then
+  export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk
+fi
+swift build -c release
+zsh scripts/test-touchbar.sh
+# Full script suite, stopping at the first failure
+for test_script in scripts/test-*.sh; do
+  zsh "$test_script" || break
+done
+```
+
+- Run the relevant scripts below. Many extract Swift declarations by name or source boundaries into temporary files. When moving code, check the extraction and assertions still cover the production implementation.
+- A release build alone leaves the installed app unchanged. For a local rollout, `zsh scripts/install.sh` builds, bundles resources and helpers, signs, replaces and reopens Brim. It can download Whisper components. The destination is normally `/Applications/Brim.app`, with a per-user fallback. Preserve the signing identity to avoid losing macOS permissions.
+- Report separately what was tested, installed, and published. A simulated click or an offscreen render cannot confirm the physical Touch Bar. Keep generated bundles, recordings, credentials and local preferences out of commits.
+- When publishing is requested, check the current remote and branch first. The project remote is `origin` at [swidaryanto/Brim](https://github.com/swidaryanto/Brim). `upstream` points to the original project. Verify the pushed commit against `git ls-remote origin refs/heads/main`. A direct push to main needs no separate merge.
+
+## Code and test map
+
+Source files below live in [Sources/Brim](Sources/Brim). Test names expand to `scripts/test-<name>.sh`.
+
+| Area | Start with | Tests |
+| --- | --- | --- |
+| App lifecycle, provider fetches, cache, quota panel, menu bar | `main.swift`, `Insights.swift` | parser, reset, windows, codex, gemini, insights, panel |
+| Touch Bar, shared dot animation, battery menu | `TouchBar.swift`, `SettingsView.swift`, `main.swift`, `UsageDots.swift`, `Power.swift`, `BatteryMenu.swift` | touchbar, battery, panel |
+| Voice shortcut, recording, cleanup, offline transcription | `VoiceIsland.swift`, `Voice.swift`, `Whisper.swift`, `WhisperServer.swift`, `VoiceDebug.swift`, `OfficeNetwork.swift` | voice, send, whisper, whisper-idle |
+| Music and synchronized lyrics | `NowPlaying.swift`, `NowPlayingViews.swift`, `Lyrics.swift`, `support/nowplaying/` at repo root | lyrics, lyric-split, time |
+| Tasks and meetings | `Todoist.swift`, `TodoistViews.swift`, `Reminders.swift`, `CalendarWatch.swift`, `CalendarViews.swift` | todoist, reminders, meetings |
+| Settings, alerts, screen sharing | `SettingsView.swift`, `BrimFeatures.swift`, `AlertIsland.swift`, `CaptureStealth.swift` | panel plus manual checks for the changed behavior |
+
+## Decisions to preserve unless the design changes
+
+### Touch Bar and motion
+
+- `showIn` in the `id.septian.brim` defaults domain selects `menuBar`, `touchBar` or `touchBarSimple`. The physical Touch Bar stays dark in both macOS appearances. Keep light text and icons, including after an appearance change. Private Touch Bar APIs may change with macOS.
+- Standard uses 8.5 pt percentage text, 7.5 pt reset text and optional horizontal dots. General → Usage chips → Touch Bar → Show dots saves `touchBarShowDots` (default on). With dots off, center the labels without changing chip width or panel dots. Simple keeps the vertical gauges. Grok, Gemini and Codex use 14 pt icons in Standard and 15 pt in Simple. Claude uses its own aspect ratio. Keep the small gaps between agents.
+- The panel uses 15 dots. Standard and the panel share `UsageDotMeter`. Consumption fades right to left in 160 ms. A refill after rollover or a return to 100% runs left to right in 250 ms. Reduce Motion uses a 100 ms crossfade. First readings, unchanged refreshes and the five-second Touch Bar tick should never replay the effect.
+- The local date sits above the time, right-aligned immediately left of the battery, at 7 pt and 8 pt respectively. The existing five-second timer aligns to minute boundaries. Check midnight, long music titles and spacing on both display modes.
+- Battery data comes from IOKit independently of the menu bar icon. The ring is green at 61–100%, amber at 21–60%, red at 0–20%. Active charging overrides the range with cyan. Only the lightning bolt pulses, over 1.4 seconds. Reduce Motion keeps it still. Connecting power and actively charging are distinct.
+- Tapping the ring opens Brim's AppKit menu. Keep status labels readable and noninteractive. Activity Monitor provides access to per-app energy details. `zsh scripts/test-battery.sh --interactive` briefly opens and dismisses the menu using a live battery reading.
+
+## Handoff log
+
+Keep the newest entries first. Record durable decisions above and keep this log short. Use Git history for older implementation details. For each completed change, include the date, behavior and reason, verification, and any unresolved issue. Add a commit or PR reference when known. Never invent a hash for an uncommitted change.
+
+| Date | Change and rationale | Verification and follow-up |
+| --- | --- | --- |
+| 2026-12-21 | Added a native Show dots switch for Standard so the labels can stand alone. Kept the existing default on. | Release build, touchbar, panel and battery passed. Verified local signature, relaunch and saved settings. Physical appearance unverified. |
