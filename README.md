@@ -50,10 +50,9 @@
 - **Brightness and volume:** Touch Bar changes show as a small tab at the top of the screen instead of the big on-screen box.
 
 **Touch Bar (optional)**
-- Takes over the whole Touch Bar like [Pock](https://pock.app): esc, a usage chip per service, local date above the time, the Mac’s battery percentage, play/pause, and brightness and volume meters you can slide. In Standard, turn off **Show dots** to center percentages and reset times beside the logos. The Usage panel keeps its dots. Simple mode pairs each logo with a vertical battery-style gauge. In both styles the ring left of Play is green above 60%, amber from 21% to 60%, and red at 20% or below. While charging, it turns cyan and shows a gently pulsing lightning bolt. The bolt stays still when Reduce Motion is enabled. Tap the ring to see charge, power source, estimated time to full when available, and Low Power Mode. The menu also opens Battery Settings, Battery Health, and Activity Monitor.
+- Takes over the whole Touch Bar like [Pock](https://pock.app). From left to right you’ll see usage chips starting with Claude, a track title when available, local date above the time, the Mac’s battery percentage, play/pause, and volume and brightness meters you can slide. In Standard, turn off **Show dots** to center percentages and reset times beside the logos. The Usage panel keeps its dots. Simple mode pairs each logo with a vertical battery-style gauge. In both styles the ring left of Play is green above 60%, amber from 21% to 60%, and red at 20% or below. While charging, it turns cyan and shows a gently pulsing lightning bolt. The bolt stays still when Reduce Motion is enabled. Tap the ring to see charge, power source, estimated time to full when available, and Low Power Mode. The menu also opens Battery Settings, Battery Health, and Activity Monitor.
 
-<p align="center"><img src="docs/touchbar.png" alt="Brim on the Touch Bar: esc, usage chips, play button, brightness and volume meters" width="900"></p>
-<p align="center"><img src="docs/touchbar-simple.png" alt="Brim on the Touch Bar, simple style with logos and vertical gauges" width="900"></p>
+On Macs without a physical Escape key, use the rightmost chevron to return to the active app’s Touch Bar when you need Escape.
 
 **Looks**
 - **Two styles:** **Notch** hangs from the top edge like the notch itself. **Island** is a floating pill that grows into a rounded card, like the iPhone's Dynamic Island. The style applies to everything: the panel, music, alerts, voice, and the brightness and volume tabs.
@@ -123,7 +122,7 @@ To connect **Todoist**, open the **Tasks** tab, click **Open Todoist settings**,
 |---|---|---|
 | Reminders | You click Show Reminders | Reading, completing and adding reminders |
 | Calendar | Launch, while calendar meeting alerts are on | Timed meetings before they start, with a Join button for video links |
-| Accessibility | You turn on voice typing, or first use the Touch Bar esc key | Seeing the 🌐 key and typing the text for you |
+| Accessibility | You turn on voice typing | Seeing the 🌐 key and typing the text for you |
 | Microphone | First voice recording | Hearing you |
 | Speech Recognition | First voice recording | Apple's live words |
 | Location | You save the office Wi-Fi | The office Wi-Fi name only, for Office mode. Never your position |

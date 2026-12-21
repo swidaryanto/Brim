@@ -1,12 +1,11 @@
 import AppKit
-import Carbon.HIToolbox
 import CoreAudio
 
 // Touch Bar mode, in the style of Pock: the whole Touch Bar is ours, over
-// every app. Left to right: esc, a usage chip per service (logo, % left,
+// every app. Left to right: a usage chip per service (logo, % left,
 // reset time and a thin meter; tap opens the panel), what is playing when
 // macOS shares it, date and time, battery, an animated play/pause button,
-// brightness and volume (one icon each:
+// volume and brightness (one icon each:
 // slide on it to change, tap for a slider), and a button
 // that hands the Touch Bar back to the front app (a
 // mascot button in the Control Strip brings this bar back).
@@ -887,7 +886,7 @@ final class PlayPauseView: NSView {
 
 final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     private static func id(_ name: String) -> NSTouchBarItem.Identifier { .init("id.septian.brim.\(name)") }
-    private static let trayID = id("tray"), escID = id("esc"), claudeID = id("claude"), grokID = id("grok"), neonID = id("neon"), codexID = id("codex")
+    private static let trayID = id("tray"), claudeID = id("claude"), grokID = id("grok"), neonID = id("neon"), codexID = id("codex")
     private static let dateTimeID = id("dateTime")
     private static let batteryID = id("battery")
     private static let playingID = id("playing"), mediaID = id("media"), brightnessID = id("brightness"), volumeID = id("volume")
@@ -949,7 +948,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         for control in [brightness, volume] { control.tint = touchBarInk }
         redrawChips()
         bar.delegate = self
-        bar.defaultItemIdentifiers = [Self.escID, .fixedSpaceSmall, Self.claudeID, .fixedSpaceSmall,
+        bar.defaultItemIdentifiers = [Self.claudeID, .fixedSpaceSmall,
                                       Self.grokID, .fixedSpaceSmall, Self.neonID, .fixedSpaceSmall, Self.codexID, .flexibleSpace,
                                       Self.playingID, .fixedSpaceSmall, Self.dateTimeID, .fixedSpaceSmall, Self.batteryID, .fixedSpaceSmall, Self.mediaID, .fixedSpaceSmall, Self.volumeID, .fixedSpaceSmall, Self.brightnessID, .fixedSpaceSmall, Self.handBackID]
     }
@@ -1058,21 +1057,9 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         button.heightAnchor.constraint(equalToConstant: 30).isActive = true
         return button
     }
-    // esc sends a real Escape key press, which needs Accessibility access.
-    @objc private func escape() {
-        guard AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary) else { return }
-        let source = CGEventSource(stateID: .hidSystemState)
-        for down in [true, false] {
-            CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_Escape), keyDown: down)?.post(tap: .cghidEventTap)
-        }
-    }
     func touchBar(_ touchBar: NSTouchBar, makeItemForIdentifier identifier: NSTouchBarItem.Identifier) -> NSTouchBarItem? {
         let item = NSCustomTouchBarItem(identifier: identifier)
         switch identifier {
-        case Self.escID:
-            let button = NSButton(title: "esc", target: self, action: #selector(escape))
-            button.widthAnchor.constraint(equalToConstant: 56).isActive = true
-            item.view = button
         case Self.claudeID: item.view = claudeButton
         case Self.grokID: item.view = grokButton
         case Self.neonID: item.view = neonButton

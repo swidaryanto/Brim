@@ -1,6 +1,11 @@
 #!/bin/zsh
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Standard and Simple share this item order. No leading spacer or Escape key.
+grep -Eq 'bar[.]defaultItemIdentifiers = \[Self[.]claudeID,' Sources/Brim/TouchBar.swift || {
+    print -u2 'Expected Claude at the left edge of the Touch Bar'
+    exit 1
+}
 test_file="$(mktemp /tmp/brim-touchbar.XXXXXX.swift)"
 trap 'rm -f "$test_file"' EXIT
 print 'import AppKit' > "$test_file"
