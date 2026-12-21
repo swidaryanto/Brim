@@ -21,12 +21,13 @@ func taskLog(_ message: String) {
 // the due date; with no time it is just today (no alert).
 // A clock time needs a separator ("14.30", "9:05", "jam 8.30") or exactly
 // four digits ("1930"). A bare number such as "100" or "PR 123" stays in
-// the title instead of becoming 1:00 or 1:23.
+// the title instead of becoming 1:00 or 1:23. Trailing sentence punctuation
+// after the time is ignored, so "Call bank 14.30." still sets 14:30.
 func parseReminderInput(_ text: String, now: Date = Date(), calendar: Calendar = .current) -> (title: String, due: DateComponents) {
     var title = text
     var due = calendar.dateComponents([.year, .month, .day], from: now)
     let ns = text as NSString
-    let pattern = #"(?:^|\s)(?:at\s+|jam\s+)?(?:([01]?\d|2[0-3])[.:]([0-5]\d)|([01]\d|2[0-3])([0-5]\d))(?=\s|$)"#
+    let pattern = #"(?:^|\s)(?:at\s+|jam\s+)?(?:([01]?\d|2[0-3])[.:]([0-5]\d)|([01]\d|2[0-3])([0-5]\d))[.,;:!?]*?(?=\s|$)"#
     if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
        let match = regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).last {
         let hourRange = match.range(at: 1).location != NSNotFound ? match.range(at: 1) : match.range(at: 3)
@@ -40,11 +41,15 @@ func parseReminderInput(_ text: String, now: Date = Date(), calendar: Calendar =
             due.year = day.year; due.month = day.month; due.day = day.day
             title = title.replacingOccurrences(of: #"\b(tomorrow|besok)\b"#, with: " ", options: [.regularExpression, .caseInsensitive])
         }
-    } else if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue),
-              let match = detector.matches(in: text, range: NSRange(location: 0, length: ns.length)).last, let date = match.date {
-        // "tomorrow 10am", "2pm", "next monday at 9".
-        due = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
-        title = ns.replacingCharacters(in: match.range, with: " ")
+    } else {
+        // "tomorrow 10am", "2pm", "next monday at 9". NSDataDetector is Apple-only.
+        #if canImport(Darwin)
+        if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue),
+           let match = detector.matches(in: text, range: NSRange(location: 0, length: ns.length)).last, let date = match.date {
+            due = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+            title = ns.replacingCharacters(in: match.range, with: " ")
+        }
+        #endif
     }
     title = title.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
     return (title.isEmpty ? text : title, due)
