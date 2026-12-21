@@ -1,0 +1,42 @@
+scripts/test-touchbar.sh
+  s_ce6caebe92680e::t_e11e7d5d11ed82 57-65,115-133
+  s_f1c2f2f1028c57::t_ee913510b2714d 27-42
+Sources/Brim/TouchBar.swift
+  s_f1c2f2f1028c57::t_f4e651b7cd84ed 288
+  s_f1c2f2f1028c57::t_ee913510b2714d 289-297,320-331,333,337-339
+  s_ce6caebe92680e::t_68e49abb78d9a7 332,334-336,340-341,346,348,355,360-361,376-377,379,967,979,982,986,990
+README.md
+  s_ce6caebe92680e::t_025ce2b374c843 53,93
+AGENTS.md
+  s_f1c2f2f1028c57::t_6951248308f4c1 1-39,41-49,51-61
+  s_ce6caebe92680e::t_025ce2b374c843 40,50
+  s_f1c2f2f1028c57::t_aea2a3e9121995 62-63
+Sources/Brim/SettingsView.swift
+  s_ce6caebe92680e::t_c4840a34fe4101 17,33,56,84,107,236-239
+Sources/Brim/main.swift
+  s_ce6caebe92680e::t_e333ef366b34bd 1302,1308,2254-2257,2273
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c5eb231433af503dc0f43fe0baf75f41f3925a3b",
+  "prompts": {},
+  "sessions": {
+    "s_ce6caebe92680e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29280-7872-7382-9829-0ae08ae72adc",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    },
+    "s_f1c2f2f1028c57": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e77-097c-7f93-87f7-dff05d768c6f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
