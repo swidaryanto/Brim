@@ -121,6 +121,11 @@ for mode in [NSAppearance.Name.aqua, .darkAqua, .aqua] {
         assert(usage.dots.isHidden && centered !== chip && centered.size == chip.size)
         assert(abs(textCenter(centered, from: 21, to: 42) - 15) < 2)
         assert(abs(textCenter(centered, from: 50, to: Int(chip.size.width)) - 15) < 2)
+        for image in [chip, centered] {
+            let percentage = textCenter(image, from: 21, to: 42)
+            let reset = textCenter(image, from: 46, to: Int(image.size.width))
+            assert(abs(percentage - reset) <= 0.5, "Misaligned labels: \(percentage), \(reset)")
+        }
         standard(quota, dots: false)
         assert(usage.image === centered)
         let changed = QuotaWindow(seconds: 18000, used: 69, reset: quota.reset)

@@ -376,7 +376,8 @@ private func usageChipImage(logo: NSImage, window: QuotaWindow?, stale: Bool, re
         let y: CGFloat = showDots ? 4 : (size.height - percentSize.height) / 2
         (percent as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: big.merging([.foregroundColor: tint.withAlphaComponent(alpha)]) { $1 })
         if !reset.isEmpty {
-            (reset as NSString).draw(at: NSPoint(x: x + percentSize.width + 5, y: y + percentSize.height - resetSize.height - 1), withAttributes: small)
+            let resetY = y + (percentSize.height - resetSize.height) / 2
+            (reset as NSString).draw(at: NSPoint(x: x + percentSize.width + 5, y: resetY), withAttributes: small)
         }
         return true
     }
