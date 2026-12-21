@@ -48,5 +48,23 @@ assert(only.title == "14.30" && only.due.hour == 14 && only.due.minute == 30, "\
 let plain = parsed("Call bank")
 assert(plain.title == "Call bank" && plain.due.hour == nil && plain.due.day == 18, "\(plain)")
 print("Passed: reminder times keep counts and PR numbers in the title")
+
+// A typed sentence often ends with punctuation. The time still counts, and
+// the mark does not stay in the title.
+let dotted = parsed("Call bank 14.30.")
+assert(dotted.title == "Call bank" && dotted.due.hour == 14 && dotted.due.minute == 30 && dotted.due.day == 18, "\(dotted)")
+let bang = parsed("Gym 1930!")
+assert(bang.title == "Gym" && bang.due.hour == 19 && bang.due.minute == 30, "\(bang)")
+let comma = parsed("Standup besok 09.15,")
+assert(comma.title == "Standup" && comma.due.hour == 9 && comma.due.minute == 15 && comma.due.day == 19, "\(comma)")
+let asked = parsed("Call bank at 14:30?")
+assert(asked.title == "Call bank" && asked.due.hour == 14 && asked.due.minute == 30, "\(asked)")
+let later = parsed("Call bank 14.30. Please confirm")
+assert(later.title == "Call bank Please confirm" && later.due.hour == 14 && later.due.minute == 30, "\(later)")
+let countedStop = parsed("Buy 100.")
+assert(countedStop.title == "Buy 100." && countedStop.due.hour == nil, "a count with a period is still not a time: \(countedStop)")
+let prStop = parsed("Review PR 123.")
+assert(prStop.title == "Review PR 123." && prStop.due.hour == nil, "\(prStop)")
+print("Passed: trailing punctuation after a reminder time is ignored")
 SWIFT
 swift "$test_file"
