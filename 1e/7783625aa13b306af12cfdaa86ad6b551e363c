@@ -1,0 +1,23 @@
+Sources/Brim/TouchBar.swift
+  s_ce6caebe92680e::t_cfb612b3805b39 379-380
+scripts/test-touchbar.sh
+  s_ce6caebe92680e::t_6befcb1e9748c5 124-128
+AGENTS.md
+  s_ce6caebe92680e::t_aa17b6134e810c 51,63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1e7783625aa13b306af12cfdaa86ad6b551e363c",
+  "prompts": {},
+  "sessions": {
+    "s_ce6caebe92680e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29280-7872-7382-9829-0ae08ae72adc",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
