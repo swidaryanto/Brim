@@ -1,0 +1,29 @@
+README.md
+  s_ce6caebe92680e::t_a0825a7bb3688a 55,125
+  s_ce6caebe92680e::t_526935449b9ac6 53
+scripts/test-touchbar.sh
+  s_ce6caebe92680e::t_a0825a7bb3688a 4-8
+INSTALL.md
+  s_ce6caebe92680e::t_a0825a7bb3688a 11
+Sources/Brim/TouchBar.swift
+  s_ce6caebe92680e::t_a0825a7bb3688a 5,8
+  s_ce6caebe92680e::t_21a7de21fac556 889,951
+AGENTS.md
+  s_ce6caebe92680e::t_4dec71cf17451f 51,63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bfad7ae70130b06dedef801acdd16b932edfae0f",
+  "prompts": {},
+  "sessions": {
+    "s_ce6caebe92680e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29280-7872-7382-9829-0ae08ae72adc",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
