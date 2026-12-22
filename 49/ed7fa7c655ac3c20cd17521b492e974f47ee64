@@ -1,0 +1,62 @@
+Sources/Brim/CalendarWatch.swift
+  s_f1c2f2f1028c57::t_f4e651b7cd84ed 240-243
+  s_f1c2f2f1028c57::t_e7703d38d2d4cc 188-193,196-199,202,217,222,236-239,244,246,262,269
+scripts/test-playback.sh
+  s_f1c2f2f1028c57::t_ef13816491c2b9 1-20
+Sources/Brim/NowPlayingViews.swift
+  s_f1c2f2f1028c57::t_e7703d38d2d4cc 138-148,152,171,266-268,304,347,354-355,372,374,377,398,403,426,432
+Sources/Brim/TouchBar.swift
+  s_f1c2f2f1028c57::t_f4e651b7cd84ed 1008-1009
+  s_f1c2f2f1028c57::t_ee913510b2714d 757,994,996-1003,1007,1010,1012,1030-1032,1034,1056-1057
+Sources/Brim/main.swift
+  s_f1c2f2f1028c57::t_e7703d38d2d4cc 756,1276-1280,1663-1666
+  s_f1c2f2f1028c57::t_b5745b1d1ca8dc 726-735,1406,1443
+AGENTS.md
+  s_f1c2f2f1028c57::t_840b08eb22bd42 120
+  s_ce6caebe92680e::t_d6630ad7da5f86 116
+  s_f1c2f2f1028c57::t_58f436d4e052e9 11-18,20-33,121
+  s_f1c2f2f1028c57::t_26bef0a0edf00d 89-92
+  s_ce6caebe92680e::t_526935449b9ac6 19,115
+  s_ce6caebe92680e::t_5c0110daae2fd4 111
+  s_f1c2f2f1028c57::t_6951248308f4c1 71-77,99-102,122-126
+  s_f1c2f2f1028c57::t_0bea07dac03824 65,87-88,93-98,103
+  s_ce6caebe92680e::t_336745a9cd459c 118
+  s_ce6caebe92680e::t_814f202737be30 114
+  s_ce6caebe92680e::t_f4c92b0073f8cc 119
+  s_ce6caebe92680e::t_0da90070354e70 117
+  s_f1c2f2f1028c57::t_8bab1403b20e12 104
+Sources/Brim/Insights.swift
+  s_f1c2f2f1028c57::t_174add18136539 141-145,161-172,174-175,177-180,186-215
+docs/performance-comparison.md
+  s_f1c2f2f1028c57::t_fb9748bba4fa5c 32-33,57
+  s_f1c2f2f1028c57::t_5519274099fade 1-4,7-31,37-56,58-62,69-75
+  s_f1c2f2f1028c57::t_840b08eb22bd42 5-6,34-36,63-68
+Sources/Brim/CaptureStealth.swift
+  s_f1c2f2f1028c57::t_e7703d38d2d4cc 29-33
+scripts/test-insights.sh
+  s_f1c2f2f1028c57::t_174add18136539 63-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "49ed7fa7c655ac3c20cd17521b492e974f47ee64",
+  "prompts": {},
+  "sessions": {
+    "s_ce6caebe92680e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29280-7872-7382-9829-0ae08ae72adc",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    },
+    "s_f1c2f2f1028c57": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e77-097c-7f93-87f7-dff05d768c6f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
