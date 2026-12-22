@@ -26,6 +26,11 @@ final class CaptureStealth {
 
     func start() {
         timer?.invalidate()
+        guard BrimFeatures.hideWhileShared else {
+            timer = nil
+            screenIsShared = false
+            return
+        }
         tick()
         timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in self?.tick() }
     }

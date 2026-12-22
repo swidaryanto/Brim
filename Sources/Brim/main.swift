@@ -723,9 +723,16 @@ struct QuotaPanel: View {
                 }
                 if model.tab == .usage {
                     Button(action: { refresh() }) {
-                        Image(systemName: "arrow.triangle.2.circlepath").frame(width: 24, height: 20)
-                            .rotationEffect(.degrees(model.loading ? 360 : 0))
-                            .animation(model.loading ? .linear(duration: 1).repeatForever(autoreverses: false) : .default, value: model.loading)
+                        let icon = Image(systemName: "arrow.triangle.2.circlepath").frame(width: 24, height: 20)
+                        if model.expanded && model.loading {
+                            // Detach the animation clock as soon as the panel closes or sync finishes.
+                            TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+                                let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
+                                icon.rotationEffect(.degrees(phase * 360))
+                            }
+                        } else {
+                            icon
+                        }
                     }
                     .disabled(model.loading).keyboardShortcut("r")
                     .help(model.loading ? "Syncing…" : model.updated.map { "Synced \($0.formatted(date: .omitted, time: .shortened)). Click to refresh." } ?? "Refresh usage")
@@ -746,7 +753,7 @@ struct QuotaPanel: View {
             }
             .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
             .padding(.top, -12).padding(.bottom, -6)
-            if model.tab == .music, BrimFeatures.enabled(.music) { MusicPlayerView(player: player) }
+            if model.tab == .music, BrimFeatures.enabled(.music) { MusicPlayerView(visible: model.expanded, player: player) }
             else if model.tab == .tasks, BrimFeatures.enabled(.tasks) { TasksView(todoist: todoist, reminders: reminders) }
             else if model.tab == .meetings, BrimFeatures.enabled(.meetings) { MeetingsView(meetings: meetings) }
             else { Group {
@@ -1266,7 +1273,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         updateMenuBar()
         updateCompact()
     }
-    @objc private func captureStealthChanged() { CaptureStealth.shared.applyAll() }
+    @objc private func captureStealthChanged() {
+        CaptureStealth.shared.applyAll()
+        CaptureStealth.shared.start()
+        applyScreenShareStealth()
+    }
     @objc private func screenCaptureChanged() { applyScreenShareStealth() }
     private func normalizePanelTab() {
         if model.tab == .music, !BrimFeatures.enabled(.music) { model.tab = .usage }
@@ -1392,6 +1403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         positionPanel()
         compact.set(shown: false, on: nil)
         if !panel.isVisible || !model.expanded {
+            panel.contentView?.isHidden = false
             panel.makeKeyAndOrderFront(nil)
             panel.displayIfNeeded()
             // Next pass, so the closed shape is drawn first and the spring has a start.
@@ -1428,6 +1440,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             guard let self, !self.model.expanded else { return }
             self.panel.orderOut(nil)
+            self.panel.contentView?.isHidden = true
             self.updateCompact()
         }
     }
@@ -1647,7 +1660,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
     private var currentPlan: String { (try? Self.readClaudeLogin().plan) ?? model.snapshot?.plan ?? "Claude" }
     private func refresh(force: Bool = false) {
-        refreshInsights()
+        // Opening the panel and waking can coincide with a scheduled refresh.
+        if force || Date().timeIntervalSince(model.insightsUpdated ?? .distantPast) >= 60 {
+            refreshInsights()
+        }
         refreshGrok(force: force)
         refreshGemini(force: force)
         refreshCodex(force: force)

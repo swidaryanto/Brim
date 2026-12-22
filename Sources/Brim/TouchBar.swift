@@ -754,7 +754,7 @@ private final class HUDBar: NSView {
 // slider beside the icon; it closes 4 seconds after the last touch.
 final class LevelControl: NSView {
     var onChange: (Float) -> Void = { _ in }
-    var value: Float = 0 { didSet { meter.value = value; updateIcon() } }
+    var value: Float = 0 { didSet { if oldValue != value { meter.value = value; updateIcon() } } }
     var tint: NSColor = .white { didSet { icon.contentTintColor = tint; meter.needsDisplay = true } }
     private let symbol: (Float) -> String
     private let icon = NSImageView()
@@ -991,17 +991,26 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         codexButton.setAccessibilityLabel(last.codex.map { "Codex, \($0.remaining) percent left" } ?? "Codex usage")
     }
     // Meters and what is playing, every 5 seconds while shown.
+    private var lastMinute: DateInterval?
     private func tick() {
-        dateTime.update()
+        guard isShown && !minimized else { return }
+        let now = Date()
+        let minute = Calendar.current.dateInterval(of: .minute, for: now)
+        if lastMinute != minute {
+            lastMinute = minute
+            dateTime.update(at: now)
+            redrawChips()
+        }
         if let value = SystemControls.brightness { brightness.value = value }
         if let value = SystemControls.volume { volume.value = SystemControls.muted ? 0 : value }
         SystemControls.nowPlaying { [weak self] title, playing in
-            self?.playingLabel.stringValue = title ?? ""
-            self?.playingLabel.isHidden = title == nil
+            guard let self, self.isShown && !self.minimized else { return }
+            let text = title ?? ""
+            if self.playingLabel.stringValue != text { self.playingLabel.stringValue = text }
+            self.playingLabel.isHidden = title == nil
             // Only when macOS shares the player; otherwise the icon follows taps.
-            if let playing { self?.playPause.set(playing: playing) }
+            if let playing { self.playPause.set(playing: playing) }
         }
-        redrawChips()   // reset times move from "14.09" to "Thu 14.09" at midnight
     }
     func show() {
         guard PrivateTouchBar.isAvailable else { return }
@@ -1018,7 +1027,11 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         PrivateTouchBar.setCloseBox?(false)
         PrivateTouchBar.present(bar, trayID: Self.trayID)
         isShown = true
+        resumeControls()
+    }
+    private func resumeControls() {
         minimized = false
+        lastMinute = nil
         tick()
         clock?.invalidate()
         // Align the existing five-second tick with minute boundaries.
@@ -1040,8 +1053,8 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     }
     // Hands the Touch Bar back to the front app; the Control Strip's mascot
     // button brings this bar back.
-    @objc private func handBack() { PrivateTouchBar.call("minimizeSystemModalTouchBar:", bar); minimized = true }
-    @objc private func bringBack() { PrivateTouchBar.present(bar, trayID: Self.trayID); minimized = false; tick() }
+    @objc private func handBack() { PrivateTouchBar.call("minimizeSystemModalTouchBar:", bar); minimized = true; clock?.invalidate() }
+    @objc private func bringBack() { PrivateTouchBar.present(bar, trayID: Self.trayID); resumeControls() }
     @objc private func openPanel() { open() }
     // Borderless icon button in the bar's ink colour, so nothing has a grey bezel.
     private func icon(_ symbol: String, _ action: Selector, label: String, size: CGFloat = 15) -> NSButton {

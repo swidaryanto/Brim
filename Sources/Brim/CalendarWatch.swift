@@ -169,7 +169,6 @@ final class CalendarWatch: ObservableObject {
         case .fullAccess, .authorized:
             if access != .granted { grant(); return }
             calendars = store.calendars(for: .event)
-            refreshToday()
             tick()
         case .denied, .restricted, .writeOnly:
             access = .denied
@@ -186,12 +185,21 @@ final class CalendarWatch: ObservableObject {
         let cal = Calendar.current
         let startOfDay = cal.startOfDay(for: now)
         guard let endOfDay = cal.date(byAdding: .day, value: 1, to: startOfDay) else { return }
-        let predicates = calendarPredicates(from: startOfDay, to: endOfDay)
+        let events = events(from: startOfDay, to: endOfDay)
+        updateToday(events, startOfDay: startOfDay, endOfDay: endOfDay)
+    }
+
+    private func events(from start: Date, to end: Date) -> [EKEvent] {
+        let predicates = calendarPredicates(from: start, to: end)
         var events: [EKEvent] = []
         for predicate in predicates { events.append(contentsOf: store.events(matching: predicate)) }
+        return uniqueEvents(events)
+    }
+
+    private func updateToday(_ events: [EKEvent], startOfDay: Date, endOfDay: Date) {
         let allow = MeetingSettings.calendarAllowlist
         let maxDuration = MeetingSettings.maxDurationHours * 3600
-        let items: [CalendarMeeting] = uniqueEvents(events).compactMap { event in
+        let items: [CalendarMeeting] = events.compactMap { event in
             guard !event.isAllDay else { return nil }
             let title = event.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !title.isEmpty else { return nil }
@@ -206,11 +214,12 @@ final class CalendarWatch: ObservableObject {
             return CalendarMeeting(id: key, title: title, start: start, end: end,
                                    declined: isDeclined, joinURL: Self.meetURL(from: event))
         }
-        todayMeetings = items.sorted {
+        let sorted = items.sorted {
             if $0.start != $1.start { return $0.start < $1.start }
             if $0.end != $1.end { return $0.end < $1.end }
             return $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
         }
+        if sorted != todayMeetings { todayMeetings = sorted }
     }
 
     func tick() {
@@ -219,21 +228,22 @@ final class CalendarWatch: ObservableObject {
             taskLog("meetings tick skipped access=\(access)")
             return
         }
-        refreshToday()
         let now = Date()
         checkSince = now
         let lead = TimeInterval(MeetingSettings.leadMinutes * 60)
         let horizon = now.addingTimeInterval(24 * 3600)
         let startSearch = now.addingTimeInterval(-lead - 120)
-        let predicates = calendarPredicates(from: startSearch, to: horizon)
-        var events: [EKEvent] = []
-        for predicate in predicates { events.append(contentsOf: store.events(matching: predicate)) }
-        events = uniqueEvents(events)
-        var candidates = 0
+        // Share one EventKit query across today's list and the rolling alert window.
+        guard let day = Calendar.current.dateInterval(of: .day, for: now) else { return }
+        let all = events(from: min(day.start, startSearch), to: max(day.end, horizon))
+        updateToday(all, startOfDay: day.start, endOfDay: day.end)
+        let events = all.filter { event in
+            guard let start = event.startDate, let end = event.endDate else { return false }
+            return end > startSearch && start < horizon
+        }
+        let candidates = events.compactMap { candidate(from: $0) }
         var soonCount = 0, nowCount = 0
-        for event in events {
-            guard let candidate = candidate(from: event) else { continue }
-            candidates += 1
+        for candidate in candidates {
             let soonTime = candidate.start.addingTimeInterval(-lead)
             if now >= soonTime, now < candidate.start, !MeetingSettings.fired(candidate.key, phase: .soon) {
                 soonCount += 1
@@ -249,17 +259,14 @@ final class CalendarWatch: ObservableObject {
         if soonCount + nowCount > 0 {
             taskLog("meetings fired soon=\(soonCount) now=\(nowCount)")
         } else {
-            var pending = [MeetingCandidate]()
-            for event in events {
-                if let c = candidate(from: event), c.start > now { pending.append(c) }
-            }
+            let pending = candidates.filter { $0.start > now }
             if let next = pending.min(by: { $0.start < $1.start }) {
                 let soonAt = next.start.addingTimeInterval(-lead)
                 let fs = DateFormatter()
                 fs.dateFormat = "HH:mm"
                 taskLog("meetings scan events=\(events.count) next=\(fs.string(from: next.start)) soon=\(fs.string(from: soonAt))")
             } else {
-                taskLog("meetings scan events=\(events.count) candidates=\(candidates)")
+                taskLog("meetings scan events=\(events.count) candidates=\(candidates.count)")
             }
         }
     }

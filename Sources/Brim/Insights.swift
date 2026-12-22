@@ -138,7 +138,11 @@ actor LogScanner {
     static let shared = LogScanner()
     private var offsets: [String: UInt64] = [:]
     private var entries: [String: LogEntry] = [:]
-    private let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")
+    private let root: URL
+
+    init(root: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")) {
+        self.root = root
+    }
     private let marker = Data(#""type":"assistant""#.utf8)
 
     func scan(now: Date = Date()) -> UsageStats {
@@ -154,31 +158,60 @@ actor LogScanner {
             if size < start { start = 0 }       // file was rewritten
             guard size > start, let handle = try? FileHandle(forReadingFrom: file) else { continue }
             defer { try? handle.close() }
-            try? handle.seek(toOffset: start)
-            guard let data = try? handle.readToEnd() else { continue }
-            // Only complete lines; a partly written last line is read next time.
-            var consumed = 0
-            data.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
-                guard let base = buffer.baseAddress else { return }
-                marker.withUnsafeBytes { (needle: UnsafeRawBufferPointer) in
-                    var position = 0
-                    // memchr/memmem keep the first scan of hundreds of MB fast.
-                    while position < buffer.count, let newline = memchr(base + position, 0x0A, buffer.count - position) {
-                        let end = base.distance(to: UnsafeRawPointer(newline))
-                        if memmem(base + position, end - position, needle.baseAddress!, needle.count) != nil,
-                           let parsed = parseLogLine(Data(bytes: base + position, count: end - position)),
-                           parsed.entry.time >= cutoff {
-                            entries[parsed.key] = parsed.entry
-                        }
-                        position = end + 1
-                        consumed = position
+            do {
+                try handle.seek(toOffset: start)
+                var pending = Data()
+                var cursor = start
+                // Bound transient JSON objects and read buffers to one chunk plus
+                // any unfinished line. Stop at the snapshot even if a writer is busy.
+                while cursor < size {
+                    let count = Int(min(size - cursor, 1024 * 1024))
+                    let read = try autoreleasepool { () -> Int in
+                        guard let chunk = try handle.read(upToCount: count) else { return 0 }
+                        consume(chunk, pending: &pending, cutoff: cutoff)
+                        return chunk.count
                     }
+                    guard read > 0 else { break }
+                    cursor += UInt64(read)
                 }
+                offsets[file.path] = cursor - UInt64(pending.count)
+            } catch {
+                // Retry from the last successful scan. Response IDs deduplicate repeats.
+                continue
             }
-            offsets[file.path] = start + UInt64(consumed)
         }
         entries = entries.filter { $0.value.time >= cutoff }
         return summarize(entries.values, now: now)
+    }
+
+    private func consume(_ chunk: Data, pending: inout Data, cutoff: Date) {
+        chunk.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
+            guard let base = buffer.baseAddress else { return }
+            var position = 0
+            while position < buffer.count, let newline = memchr(base + position, 0x0A, buffer.count - position) {
+                let end = base.distance(to: UnsafeRawPointer(newline))
+                if pending.isEmpty {
+                    // Skip unrelated records without copying the line.
+                    let matches = marker.withUnsafeBytes { needle in
+                        memmem(base + position, end - position, needle.baseAddress!, needle.count) != nil
+                    }
+                    if matches { record(Data(bytes: base + position, count: end - position), cutoff: cutoff) }
+                } else {
+                    pending.append(contentsOf: buffer.bindMemory(to: UInt8.self)[position..<end])
+                    if pending.range(of: marker) != nil { record(pending, cutoff: cutoff) }
+                    pending = Data()
+                }
+                position = end + 1
+            }
+            if position < buffer.count {
+                pending.append(contentsOf: buffer.bindMemory(to: UInt8.self)[position...])
+            }
+        }
+    }
+
+    private func record(_ line: Data, cutoff: Date) {
+        guard let parsed = parseLogLine(line), parsed.entry.time >= cutoff else { return }
+        entries[parsed.key] = parsed.entry
     }
 }
 

@@ -135,9 +135,21 @@ struct SeekBar: View {
     }
 }
 
+// Keep the last frame in the layout during fades without scheduling hidden updates.
+private struct PlaybackSchedule: TimelineSchedule {
+    let interval: TimeInterval
+    let running: Bool
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnySequence<Date> {
+        guard running else { return AnySequence([startDate]) }
+        return AnySequence(PeriodicTimelineSchedule(from: startDate, by: interval).entries(from: startDate, mode: mode))
+    }
+}
+
 // Now Playing tab, two rows: art, title and artist with the controls on
 // the right; then progress with times.
 struct MusicPlayerView: View {
+    let visible: Bool
     @ObservedObject var player: NowPlaying
     var body: some View {
         if player.hasTrack {
@@ -156,7 +168,7 @@ struct MusicPlayerView: View {
                     }
                 }
                 if player.duration > 0 {
-                    TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                    TimelineView(PlaybackSchedule(interval: 0.5, running: visible && player.playing)) { context in
                         let elapsed = player.elapsed(at: context.date)
                         HStack(spacing: 10) {
                             Text(timeText(elapsed)).frame(width: 30, alignment: .leading)
@@ -251,7 +263,9 @@ struct CompactNowPlayingView: View {
     }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+        let followLyrics = model.compactShown && !model.compactExpanded && player.playing
+            && model.lyricsShown && !Self.hasNotch(model) && model.claudeBack == nil
+        TimelineView(PlaybackSchedule(interval: 0.25, running: followLyrics)) { context in
             content(cue: cue(at: context.date))
         }
     }
@@ -287,7 +301,7 @@ struct CompactNowPlayingView: View {
     }
     // Claude's limit is used up: mascot and the time left until it resets.
     private func claudeCountdown(_ back: Date) -> some View {
-        TimelineView(.periodic(from: .now, by: 15)) { context in
+        TimelineView(PlaybackSchedule(interval: 15, running: model.compactShown && !model.compactExpanded)) { context in
             let minutes = max(Int(ceil(back.timeIntervalSince(context.date) / 60)), 0)
             let text = minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
             HStack(spacing: 8) {
@@ -330,14 +344,15 @@ struct CompactNowPlayingView: View {
                 }
                 .animation(.easeOut(duration: 0.35), value: key)
                 .frame(height: height).clipped()
-                WaveBars(playing: player.playing, color: .white.opacity(0.85), bars: 4).scaleEffect(0.8)
+                WaveBars(playing: model.compactShown && !model.compactExpanded && player.playing, color: .white.opacity(0.85), bars: 4).scaleEffect(0.8)
         }
         // Clear of the curved ears, with room on both sides.
         .padding(.horizontal, 16)
         .contentShape(Rectangle()).onTapGesture(perform: open)
     }
     private var expandedPlayer: some View {
-        VStack(spacing: 6) {
+        let visible = model.compactShown && model.compactExpanded
+        return VStack(spacing: 6) {
             HStack(spacing: 12) {
                 HStack(spacing: 12) {
                     ArtworkView(image: player.artwork, size: 40, corner: 9)
@@ -354,12 +369,12 @@ struct CompactNowPlayingView: View {
                 }
             }
             if model.lyricsShown && model.lyricExtra > 0 {
-                LyricLineView(lyrics: lyrics, player: player, size: 12).frame(height: Self.lyricHeight)
+                LyricLineView(visible: visible, lyrics: lyrics, player: player, size: 12).frame(height: Self.lyricHeight)
             } else if model.plainLyricsShown && model.lyricExtra > 0 {
-                PlainLyricsView(lyrics: lyrics, player: player).frame(height: QuotaModel.plainLyricRow - 8)
+                PlainLyricsView(visible: visible, lyrics: lyrics, player: player).frame(height: QuotaModel.plainLyricRow - 8)
             }
             if player.duration > 0 {
-                TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                TimelineView(PlaybackSchedule(interval: 0.5, running: visible && player.playing)) { context in
                     let elapsed = player.elapsed(at: context.date)
                     HStack(spacing: 8) {
                         Text(timeText(elapsed)).frame(width: 30, alignment: .leading)
@@ -380,11 +395,12 @@ struct CompactNowPlayingView: View {
 // One line of lyrics, in time with the song. When the next line comes, the
 // old one slides up and fades while the new one rises from below.
 struct LyricLineView: View {
+    let visible: Bool
     @ObservedObject var lyrics: Lyrics
     @ObservedObject var player: NowPlaying
     var size: CGFloat
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+        TimelineView(PlaybackSchedule(interval: 0.25, running: visible && player.playing)) { context in
             let index = lyrics.index(at: player.elapsed(at: context.date))
             let text = index.map { lyrics.lines[$0].text } ?? ""
             ZStack {
@@ -407,12 +423,13 @@ struct LyricLineView: View {
 // window that scrolls with the song's progress, faded at the edges. Not a
 // karaoke line, just something to read along.
 struct PlainLyricsView: View {
+    let visible: Bool
     @ObservedObject var lyrics: Lyrics
     @ObservedObject var player: NowPlaying
     static let lineHeight: CGFloat = 15
     var body: some View {
         GeometryReader { geometry in
-            TimelineView(.periodic(from: .now, by: 0.5)) { context in
+            TimelineView(PlaybackSchedule(interval: 0.5, running: visible && player.playing)) { context in
                 let total = CGFloat(lyrics.plain.count) * Self.lineHeight
                 let progress = player.duration > 0 ? min(max(player.elapsed(at: context.date) / player.duration, 0), 1) : 0
                 let offset = max(total - geometry.size.height, 0) * CGFloat(progress)
