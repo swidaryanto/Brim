@@ -60,6 +60,9 @@ Keep the newest entries first. Record durable decisions above and keep this log 
 
 | Date | Change and rationale | Verification and follow-up |
 | --- | --- | --- |
+| 2026-12-23 | Lyric title cleanup now splits "Artist – Song" and "Artist — Song" the same way as "Artist - Song". An en dash or em dash previously left the artist in the LRCLIB search title. | `scripts/test-lyrics.sh` covers both dashes and an empty artist fallback. |
+| 2026-12-23 | Reminder quick-add now treats "9:30 pm", "9:30pm" and "2pm" as 12-hour times. Those phrases previously kept am/pm in the title and stored 9:30 pm as 09:30. | `scripts/test-reminders.sh` covers pm, am, noon, midnight and a bare hour. |
+| 2026-12-23 | Compact token counts now promote to the next suffix when rounding reaches 1,000 of the current unit. 999,950 previously showed as "1,000K" instead of "1M". | `scripts/test-insights.sh` covers the K, M and B boundaries. |
 | 2026-12-22 | Quota window labels now use the singular "1 hour" and "1 minute". A 3600-second or 60-second window previously read "1 hours" or "1 minutes" in tooltips, details and alerts. | `scripts/test-windows.sh` covers the singular labels. Foundation scripts that run on Linux passed. |
 | 2026-12-21 | Removed the Touch Bar Escape button and spacer so Claude comes first in both layouts. Removed the associated Accessibility request. | Touch Bar order, rendering, battery and panel checks passed. Signed release installed with dots off. Physical appearance unverified. |
 | 2026-12-21 | Centered reset labels relative to quota percentages to correct a one-pixel offset at 2×. | Touch Bar tests and offscreen checks passed with dots on and off. Signed release installed with dots off. Physical alignment unverified. |

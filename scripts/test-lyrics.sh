@@ -46,6 +46,12 @@ assert(Lyrics.clean("Song (Oliver Remix)") == "Song (Oliver Remix)", Lyrics.clea
 assert(Lyrics.cleanArtist("Hindia - Topic", title: "ignored") == "Hindia")
 assert(Lyrics.cleanArtist("ColdplayVEVO", title: "ignored") == "Coldplay")
 assert(Lyrics.cleanArtist("", title: "Hindia - Evaluasi (Official Video)") == "Hindia")
+// An en dash or em dash is the same artist/title split as " - ".
+assert(Lyrics.clean("Hindia – Evaluasi (Official Video)") == "Evaluasi", Lyrics.clean("Hindia – Evaluasi (Official Video)"))
+assert(Lyrics.clean("Hindia — Evaluasi") == "Evaluasi", Lyrics.clean("Hindia — Evaluasi"))
+assert(Lyrics.clean("Song-Live") == "Song-Live", "a hyphen inside the song name stays")
+assert(Lyrics.cleanArtist("", title: "Hindia – Evaluasi (Official Video)") == "Hindia")
+assert(Lyrics.cleanArtist("", title: "Hindia — Evaluasi") == "Hindia")
 print("Passed: lyric titles drop video markers without eating the song name")
 
 let line = LyricBook.parse("[01:23.45] line")

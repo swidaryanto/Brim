@@ -64,14 +64,21 @@ final class Lyrics: ObservableObject {
         var text = title.replacingOccurrences(of: #"\s*[(\[][^)\]]*\b"# + marker + #"\b[^)\]]*[)\]]"#,
                                               with: "", options: [.regularExpression, .caseInsensitive])
         text = text.replacingOccurrences(of: #"\s*\|.*$"#, with: "", options: .regularExpression)
-        // "Artist - Song": keep the song part.
-        if let dash = text.range(of: " - ") { text = String(text[dash.upperBound...]) }
+        // "Artist - Song": keep the song part. YouTube also uses an en dash
+        // or em dash, which otherwise left the artist in the search title.
+        if let dash = artistTitleSeparator(in: text) { text = String(text[dash.upperBound...]) }
         return text.trimmingCharacters(in: .whitespaces)
     }
     static func cleanArtist(_ artist: String, title: String) -> String {
         var name = artist.replacingOccurrences(of: #"\s*-\s*Topic$|VEVO$"#, with: "", options: [.regularExpression, .caseInsensitive])
-        if name.isEmpty, let dash = title.range(of: " - ") { name = String(title[..<dash.lowerBound]) }
+        if name.isEmpty, let dash = artistTitleSeparator(in: title) { name = String(title[..<dash.lowerBound]) }
         return name.trimmingCharacters(in: .whitespaces)
+    }
+    private static func artistTitleSeparator(in text: String) -> Range<String.Index>? {
+        for separator in [" - ", " – ", " — "] {
+            if let range = text.range(of: separator) { return range }
+        }
+        return nil
     }
 
     // "[01:23.45] line" → (83.45, "line"). Empty lines are kept as pauses.
