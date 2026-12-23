@@ -39,5 +39,10 @@ assert("-" + timeText(max(duration - elapsed, 0)) == "-2:52")
 assert("-" + timeText(max(duration - duration, 0)) == "-0:00")
 assert("-" + timeText(max(duration - 200, 0)) == "-0:00", "remaining time never goes negative")
 print("Passed: remaining time is a minus label and clamps at zero")
+
+assert(timeText(-0.1) == "0:00", timeText(-0.1))
+assert(timeText(-1) == "0:00", timeText(-1))
+assert(timeText(-61) == "0:00", timeText(-61))
+print("Passed: a negative clock label stays 0:00")
 SWIFT
 swift "$test_file"

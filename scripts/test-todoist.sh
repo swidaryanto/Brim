@@ -55,7 +55,7 @@ let order = TodoTask.sorted([
     task("yday", yesterday, time: false, priority: 1),
     task("today-urgent", today, time: false, priority: 4),
     task("today", today, time: false, priority: 2),
-], now: now)
+], now: now, calendar: calendar)
 assert(order.map(\.id) == ["yday", "soon", "today-urgent", "today", "later"], "\(order.map(\.id))")
 print("Passed: Todoist due dates, overdue, and sort order")
 SWIFT

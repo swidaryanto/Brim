@@ -52,6 +52,8 @@ assert(Lyrics.clean("Hindia — Evaluasi") == "Evaluasi", Lyrics.clean("Hindia �
 assert(Lyrics.clean("Song-Live") == "Song-Live", "a hyphen inside the song name stays")
 assert(Lyrics.cleanArtist("", title: "Hindia – Evaluasi (Official Video)") == "Hindia")
 assert(Lyrics.cleanArtist("", title: "Hindia — Evaluasi") == "Hindia")
+assert(Lyrics.clean("Artist - ") == "Artist -", Lyrics.clean("Artist - "))
+assert(Lyrics.clean("Artist – ") == "Artist –", Lyrics.clean("Artist – "))
 print("Passed: lyric titles drop video markers without eating the song name")
 
 let line = LyricBook.parse("[01:23.45] line")

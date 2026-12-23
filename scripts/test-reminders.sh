@@ -89,5 +89,47 @@ assert(twentyFour.title == "Call" && twentyFour.due.hour == 14 && twentyFour.due
 let countedPm = parsed("Buy 100 pm")
 assert(countedPm.title == "Buy 100 pm" && countedPm.due.hour == nil, "a count is still not a time: \(countedPm)")
 print("Passed: reminder times honor am and pm")
+
+// "pukul" is the Indonesian clock word. It used to stay in the title
+// after the time was parsed.
+let pukul = parsed("Call pukul 14.30")
+assert(pukul.title == "Call" && pukul.due.hour == 14 && pukul.due.minute == 30, "\(pukul)")
+let pukulCase = parsed("Standup PUKUL 09.15")
+assert(pukulCase.title == "Standup" && pukulCase.due.hour == 9 && pukulCase.due.minute == 15, "\(pukulCase)")
+let pukulBesok = parsed("Standup besok pukul 09.15")
+assert(pukulBesok.title == "Standup" && pukulBesok.due.hour == 9 && pukulBesok.due.minute == 15 && pukulBesok.due.day == 19, "\(pukulBesok)")
+print("Passed: pukul is dropped with the reminder time")
+
+// "lusa" is the day after tomorrow. It used to stay in the title and
+// keep the due date on today.
+let lusa = parsed("Standup lusa 09.15")
+assert(lusa.title == "Standup" && lusa.due.hour == 9 && lusa.due.minute == 15 && lusa.due.day == 20, "\(lusa)")
+let lusaCase = parsed("Call LUSA at 16:00")
+assert(lusaCase.title == "Call" && lusaCase.due.hour == 16 && lusaCase.due.day == 20, "\(lusaCase)")
+print("Passed: lusa moves a reminder to the day after tomorrow")
+
+// Date words used to apply only when a clock time was also typed.
+let tonightless = parsed("Standup besok")
+assert(tonightless.title == "Standup" && tonightless.due.hour == nil && tonightless.due.day == 19, "\(tonightless)")
+let tomorrowOnly = parsed("Ship tomorrow")
+assert(tomorrowOnly.title == "Ship" && tomorrowOnly.due.hour == nil && tomorrowOnly.due.day == 19, "\(tomorrowOnly)")
+let lusaOnly = parsed("Call bank lusa")
+assert(lusaOnly.title == "Call bank" && lusaOnly.due.hour == nil && lusaOnly.due.day == 20, "\(lusaOnly)")
+print("Passed: tomorrow, besok and lusa move the day without a clock time")
+
+// A bare hour used to stay in the title unless it had minutes or am/pm.
+let jamHour = parsed("Meeting jam 8")
+assert(jamHour.title == "Meeting" && jamHour.due.hour == 8 && jamHour.due.minute == 0, "\(jamHour)")
+let pukulHour = parsed("Call pukul 9.")
+assert(pukulHour.title == "Call" && pukulHour.due.hour == 9 && pukulHour.due.minute == 0, "\(pukulHour)")
+let atHour = parsed("Standup at 14")
+assert(atHour.title == "Standup" && atHour.due.hour == 14 && atHour.due.minute == 0, "\(atHour)")
+let atNine = parsed("Look at 9 issues")
+assert(atNine.title == "Look at 9 issues" && atNine.due.hour == nil, "a count after at is still not a time: \(atNine)")
+let bareEight = parsed("Wake 8")
+assert(bareEight.title == "Wake 8" && bareEight.due.hour == nil, "\(bareEight)")
+let jamBesok = parsed("Standup besok jam 8")
+assert(jamBesok.title == "Standup" && jamBesok.due.hour == 8 && jamBesok.due.day == 19, "\(jamBesok)")
+print("Passed: jam, pukul and at read a trailing hour with no minutes")
 SWIFT
 swift "$test_file"

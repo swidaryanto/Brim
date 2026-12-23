@@ -66,6 +66,9 @@ assert(compactCount(999_949, locale: en) == "999.9K", compactCount(999_949, loca
 assert(compactCount(999_950, locale: en) == "1M", compactCount(999_950, locale: en))
 assert(compactCount(999_999, locale: en) == "1M" && compactCount(1_000_000, locale: en) == "1M")
 assert(compactCount(999_950_000, locale: en) == "1B", compactCount(999_950_000, locale: en))
+assert(compactCount(999_949_999_999, locale: en) == "999.9B", compactCount(999_949_999_999, locale: en))
+assert(compactCount(999_950_000_000, locale: en) == "1T", compactCount(999_950_000_000, locale: en))
+assert(compactCount(1_000_000_000_000, locale: en) == "1T" && compactCount(1_500_000_000_000, locale: en) == "1.5T")
 assert(compactCount(-1_500, locale: en) == "-1.5K", compactCount(-1_500, locale: en))
 print("Passed: compact counts")
 SWIFT

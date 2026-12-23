@@ -67,7 +67,9 @@ final class Lyrics: ObservableObject {
         // "Artist - Song": keep the song part. YouTube also uses an en dash
         // or em dash, which otherwise left the artist in the search title.
         if let dash = artistTitleSeparator(in: text) { text = String(text[dash.upperBound...]) }
-        return text.trimmingCharacters(in: .whitespaces)
+        let cleaned = text.trimmingCharacters(in: .whitespaces)
+        // "Artist - " has no song part. An empty search title finds nothing.
+        return cleaned.isEmpty ? title.trimmingCharacters(in: .whitespaces) : cleaned
     }
     static func cleanArtist(_ artist: String, title: String) -> String {
         var name = artist.replacingOccurrences(of: #"\s*-\s*Topic$|VEVO$"#, with: "", options: [.regularExpression, .caseInsensitive])

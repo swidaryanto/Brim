@@ -18,18 +18,23 @@ func taskLog(_ message: String) {
 
 // Reads a time or date out of what was typed: "Call bank 14.30",
 // "Gym 1930", "Standup tomorrow 10am". Returns the title without it and
-// the due date; with no time it is just today (no alert).
+// the due date. "tomorrow", "besok" and "lusa" move the day even when no
+// clock time is typed; with no time there is still no alert.
 // A clock time needs a separator ("14.30", "9:05", "jam 8.30") or exactly
 // four digits ("1930"). A bare number such as "100" or "PR 123" stays in
 // the title instead of becoming 1:00 or 1:23. Trailing sentence punctuation
 // after the time is ignored, so "Call bank 14.30." still sets 14:30.
+// "at", "jam" and "pukul" before the time are dropped with it, so
+// "Call pukul 14.30" keeps the title "Call". An hour with no minutes
+// counts only after those words and only at the end: "jam 8" is 08:00,
+// while "Look at 9 issues" stays a title.
 // "9:30 pm", "9:30pm" and "2pm" are 12-hour times: 9:30 pm is 21:30, and
 // 12:00 am is midnight. A 24-hour time keeps its hour if am or pm follows.
 func parseReminderInput(_ text: String, now: Date = Date(), calendar: Calendar = .current) -> (title: String, due: DateComponents) {
     var title = text
     var due = calendar.dateComponents([.year, .month, .day], from: now)
     let ns = text as NSString
-    let pattern = #"(?:^|\s)(?:at\s+|jam\s+)?(?:(?:([01]?\d|2[0-3])[.:]([0-5]\d)|([01]\d|2[0-3])([0-5]\d))(?:\s*([ap])\.?m\.?)?|([1-9]|1[0-2])\s*([ap])\.?m\.?)[.,;:!?]*?(?=\s|$)"#
+    let pattern = #"(?:^|\s)(?:at\s+|jam\s+|pukul\s+)?(?:(?:([01]?\d|2[0-3])[.:]([0-5]\d)|([01]\d|2[0-3])([0-5]\d))(?:\s*([ap])\.?m\.?)?|([1-9]|1[0-2])\s*([ap])\.?m\.?)[.,;:!?]*?(?=\s|$)"#
     if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
        let match = regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).last {
         var hour: Int
@@ -55,12 +60,11 @@ func parseReminderInput(_ text: String, now: Date = Date(), calendar: Calendar =
         due.hour = hour
         due.minute = minute
         title = ns.replacingCharacters(in: match.range, with: " ")
-        if title.range(of: #"\b(tomorrow|besok)\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
-           let next = calendar.date(byAdding: .day, value: 1, to: now) {
-            let day = calendar.dateComponents([.year, .month, .day], from: next)
-            due.year = day.year; due.month = day.month; due.day = day.day
-            title = title.replacingOccurrences(of: #"\b(tomorrow|besok)\b"#, with: " ", options: [.regularExpression, .caseInsensitive])
-        }
+    } else if let hourRegex = try? NSRegularExpression(pattern: #"(?:^|\s)(?:at|jam|pukul)\s+([01]?\d|2[0-3])[.,;:!?]*$"#, options: [.caseInsensitive]),
+              let match = hourRegex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)) {
+        due.hour = Int(ns.substring(with: match.range(at: 1))) ?? 0
+        due.minute = 0
+        title = ns.replacingCharacters(in: match.range, with: " ")
     } else {
         // "tomorrow 10am", "2pm", "next monday at 9". NSDataDetector is Apple-only.
         #if canImport(Darwin)
@@ -70,6 +74,19 @@ func parseReminderInput(_ text: String, now: Date = Date(), calendar: Calendar =
             title = ns.replacingCharacters(in: match.range, with: " ")
         }
         #endif
+    }
+    // Date words used to apply only when a clock time was also present, so
+    // "Standup besok" stayed on today and kept "besok" in the title.
+    if title.range(of: #"\blusa\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
+       let later = calendar.date(byAdding: .day, value: 2, to: now) {
+        let day = calendar.dateComponents([.year, .month, .day], from: later)
+        due.year = day.year; due.month = day.month; due.day = day.day
+        title = title.replacingOccurrences(of: #"\blusa\b"#, with: " ", options: [.regularExpression, .caseInsensitive])
+    } else if title.range(of: #"\b(tomorrow|besok)\b"#, options: [.regularExpression, .caseInsensitive]) != nil,
+       let next = calendar.date(byAdding: .day, value: 1, to: now) {
+        let day = calendar.dateComponents([.year, .month, .day], from: next)
+        due.year = day.year; due.month = day.month; due.day = day.day
+        title = title.replacingOccurrences(of: #"\b(tomorrow|besok)\b"#, with: " ", options: [.regularExpression, .caseInsensitive])
     }
     title = title.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
     return (title.isEmpty ? text : title, due)
