@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -euo pipefail
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
-work="$(mktemp -d /private/tmp/brim-idle.XXXXXX)"
+work="$(mktemp -d "${TMPDIR:-/tmp}/brim-idle.XXXXXX")"
 trap 'rm -f "$work/test.swift" "$work/helper" "$work/server.pid"; rmdir "$work"' EXIT
 cd "$work"
 # Substitute a sleeping helper and a private PID file. Never record audio or
@@ -10,6 +10,9 @@ printf '#!/bin/sh\nexec /bin/sleep 30\n' > helper
 chmod +x helper
 cat > test.swift <<'SWIFT'
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 func taskLog(_ message: String) {}
 let helper = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("helper")
 enum Whisper { static let model = helper }

@@ -37,6 +37,10 @@ assert(QuickCleaner.clean("cloud code") == "Claude Code", QuickCleaner.clean("cl
 assert(QuickCleaner.clean("mac book") == "MacBook", QuickCleaner.clean("mac book"))
 assert(QuickCleaner.clean("dari mac") == "Dari Mac", QuickCleaner.clean("dari mac"))
 assert(QuickCleaner.clean("whisper flow") == "Wispr Flow")
+// The recognizer can already hear the product name. Capitalizing only the
+// first word used to leave "Wispr flow".
+assert(QuickCleaner.clean("wispr flow") == "Wispr Flow", QuickCleaner.clean("wispr flow"))
+assert(QuickCleaner.clean("open wispr flow") == "Open Wispr Flow", QuickCleaner.clean("open wispr flow"))
 print("Passed: dictated product names and Indonesian fillers are cleaned")
 SWIFT
 swift "$test_file"

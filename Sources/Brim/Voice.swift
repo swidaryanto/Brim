@@ -173,7 +173,7 @@ enum QuickCleaner {
     // Names the speech model often hears wrong, fixed after the fact
     // (pattern, case-insensitive → right spelling).
     static let fixes: [(String, String)] = [
-        (#"\b(wiser|wisper|whisper|wispa|wisp|weser)( wes| was| wis)? (flow|flo|plow)\b"#, "Wispr Flow"),
+        (#"\b(wiser|wisper|wispr|whisper|wispa|wisp|weser)( wes| was| wis)? (flow|flo|plow)\b"#, "Wispr Flow"),
         (#"\btodo ?ist\b|\bto do ist\b|\bto doist\b"#, "Todoist"),
         (#"\bfig ?ma\b"#, "Figma"),
         (#"\bclaud(e)? code\b|\bcloud code\b"#, "Claude Code"),

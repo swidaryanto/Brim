@@ -17,6 +17,17 @@ assert(parsed.entry.project == "app" && parsed.entry.tokens == 100 && parsed.key
 assert(parseLogLine(line("m2", "2026-11-18T05:00:00Z", type: "user")) == nil)
 assert(parseLogLine(line("m3", "2026-11-18T05:00:00Z", model: "<synthetic>")) == nil)
 assert(parseLogLine(Data("not json".utf8)) == nil)
+// An empty or missing cwd still counts, under Other. Cache tokens add in.
+let noCwd = parseLogLine(line("m4", "2026-11-18T05:00:00Z", cwd: ""))!
+assert(noCwd.entry.project == "Other" && noCwd.entry.tokens == 100, noCwd.entry.project)
+let cacheLine: Data = {
+    let usage: [String: Any] = ["input_tokens": 1, "output_tokens": 2, "cache_creation_input_tokens": 3, "cache_read_input_tokens": 4]
+    let object: [String: Any] = ["type": "assistant", "timestamp": "2026-11-18T05:00:00Z", "cwd": "/Users/me/Work/app",
+                                 "message": ["id": "m5", "model": "claude-opus-5-5", "usage": usage]]
+    return try! JSONSerialization.data(withJSONObject: object)
+}()
+let cached = parseLogLine(cacheLine)!
+assert(cached.entry.tokens == 10 && cached.key == "m5|", "\(cached.entry.tokens) \(cached.key)")
 print("Passed: assistant lines only, synthetic skipped, project from cwd")
 
 assert(modelDisplayName("claude-opus-5-5") == "Opus 5.5")

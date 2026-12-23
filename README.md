@@ -52,7 +52,7 @@
 **Touch Bar (optional)**
 - Takes over the whole Touch Bar like [Pock](https://pock.app). From left to right you’ll see usage chips starting with Claude, a track title when available, local date above the time, the Mac’s battery percentage, play/pause, and volume and brightness meters you can slide. In Standard, turn off **Show dots** to center percentages and reset times beside the logos. The Usage panel keeps its dots. Simple mode pairs each logo with a vertical battery-style gauge. In both styles the ring left of Play is green above 60%, amber from 21% to 60%, and red at 20% or below. While charging, it turns cyan and shows a gently pulsing lightning bolt. The bolt stays still when Reduce Motion is enabled. Tap the ring to see charge, power source, estimated time to full when available, and Low Power Mode. The menu also opens Battery Settings, Battery Health, and Activity Monitor.
 
-On Macs without a physical Escape key, use the rightmost chevron to return to the active app’s Touch Bar when you need Escape.
+The rightmost chevron hands the Touch Bar back to the front app. A Brim button in the Control Strip brings Brim’s Touch Bar back.
 
 **Looks**
 - **Two styles:** **Notch** hangs from the top edge like the notch itself. **Island** is a floating pill that grows into a rounded card, like the iPhone's Dynamic Island. The style applies to everything: the panel, music, alerts, voice, and the brightness and volume tabs.
@@ -181,6 +181,7 @@ Lyrics depend on LRCLIB having the song; without synced lyrics the music tab sho
 ```sh
 swift build -c release   # with Command Line Tools on macOS 27, prefix SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk
 zsh scripts/test-parser.sh
+zsh scripts/test-quota.sh      # Claude dates, Grok CLI usage, and 429 backoff
 zsh scripts/test-gemini.sh     # Neon bucket choice and the 5-hour vs weekly window
 zsh scripts/test-codex.sh      # Codex plan names, windows, clamping and extra limits
 zsh scripts/test-windows.sh    # quota window labels, including "1 hour" and "1 minute"
