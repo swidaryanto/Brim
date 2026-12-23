@@ -15,8 +15,12 @@ struct QuotaWindow {
         case 18000: return "5 hours"
         case 604800: return "Weekly"
         case 86400: return "Daily"
-        case 3600...: return "\(seconds / 3600) hours"
-        case 1...: return "\(seconds / 60) minutes"
+        case 3600...:
+            let hours = seconds / 3600
+            return hours == 1 ? "1 hour" : "\(hours) hours"
+        case 1...:
+            let minutes = seconds / 60
+            return minutes == 1 ? "1 minute" : "\(minutes) minutes"
         default: return "Usage limit"
         }
     }
