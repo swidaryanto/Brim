@@ -125,10 +125,36 @@ func summarize(_ entries: some Sequence<LogEntry>, now: Date = Date(), calendar:
 
 func compactCount(_ value: Double?, locale: Locale = .current) -> String {
     guard let value else { return "—" }
-    for (scale, suffix) in [(1_000_000_000.0, "B"), (1_000_000.0, "M"), (1_000.0, "K")] {
-        if value >= scale { return (value / scale).formatted(.number.precision(.fractionLength(0...1)).locale(locale)) + suffix }
+    // Rounding can push a value onto the next suffix: 999_950 tokens is
+    // "1M", not "1,000K", and 999.5 is "1K" rather than "1,000".
+    // The same promotion applies at a trillion, so 1e12 is "1T" rather
+    // than "1,000B".
+    let sign = value < 0 ? "-" : ""
+    let magnitude = abs(value)
+    let units: [(scale: Double, suffix: String, fraction: ClosedRange<Int>)] = [
+        (1, "", 0...0),
+        (1_000, "K", 0...1),
+        (1_000_000, "M", 0...1),
+        (1_000_000_000, "B", 0...1),
+        (1_000_000_000_000, "T", 0...1),
+    ]
+    var index = 0
+    if magnitude >= 1_000_000_000_000 { index = 4 }
+    else if magnitude >= 1_000_000_000 { index = 3 }
+    else if magnitude >= 1_000_000 { index = 2 }
+    else if magnitude >= 1_000 { index = 1 }
+    while index < units.count - 1 {
+        let unit = units[index]
+        let scaled = magnitude / unit.scale
+        let places = unit.fraction.upperBound
+        let factor = pow(10.0, Double(places))
+        let rounded = (scaled * factor).rounded() / factor
+        if rounded < 1_000 { break }
+        index += 1
     }
-    return value.formatted(.number.precision(.fractionLength(0)).locale(locale))
+    let unit = units[index]
+    let scaled = magnitude / unit.scale
+    return sign + scaled.formatted(.number.precision(.fractionLength(unit.fraction)).locale(locale)) + unit.suffix
 }
 
 // Reads the logs incrementally: each file is read from where the last scan

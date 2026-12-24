@@ -64,19 +64,30 @@ final class Lyrics: ObservableObject {
         var text = title.replacingOccurrences(of: #"\s*[(\[][^)\]]*\b"# + marker + #"\b[^)\]]*[)\]]"#,
                                               with: "", options: [.regularExpression, .caseInsensitive])
         text = text.replacingOccurrences(of: #"\s*\|.*$"#, with: "", options: .regularExpression)
-        // "Artist - Song": keep the song part.
-        if let dash = text.range(of: " - ") { text = String(text[dash.upperBound...]) }
-        return text.trimmingCharacters(in: .whitespaces)
+        // "Artist - Song": keep the song part. YouTube also uses an en dash
+        // or em dash, which otherwise left the artist in the search title.
+        if let dash = artistTitleSeparator(in: text) { text = String(text[dash.upperBound...]) }
+        let cleaned = text.trimmingCharacters(in: .whitespaces)
+        // "Artist - " has no song part. An empty search title finds nothing.
+        return cleaned.isEmpty ? title.trimmingCharacters(in: .whitespaces) : cleaned
     }
     static func cleanArtist(_ artist: String, title: String) -> String {
-        var name = artist.replacingOccurrences(of: #"\s*-\s*Topic$|VEVO$"#, with: "", options: [.regularExpression, .caseInsensitive])
-        if name.isEmpty, let dash = title.range(of: " - ") { name = String(title[..<dash.lowerBound]) }
+        // YouTube Topic channels use a hyphen, en dash or em dash before Topic.
+        var name = artist.replacingOccurrences(of: #"\s*[-–—]\s*Topic$|VEVO$"#, with: "", options: [.regularExpression, .caseInsensitive])
+        if name.isEmpty, let dash = artistTitleSeparator(in: title) { name = String(title[..<dash.lowerBound]) }
         return name.trimmingCharacters(in: .whitespaces)
     }
+    private static func artistTitleSeparator(in text: String) -> Range<String.Index>? {
+        for separator in [" - ", " – ", " — "] {
+            if let range = text.range(of: separator) { return range }
+        }
+        return nil
+    }
 
-    // "[01:23.45] line" → (83.45, "line"). Empty lines are kept as pauses.
+    // "[01:23.45] line" → (83.45, "line"). "[01:02:03.00]" is hours:minutes:seconds.
+    // Empty lines are kept as pauses.
     static func parse(_ lrc: String) -> [Line] {
-        let pattern = try? NSRegularExpression(pattern: #"\[(\d+):(\d+(?:\.\d+)?)\]"#)
+        let pattern = try? NSRegularExpression(pattern: #"\[(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)\]"#)
         var lines: [Line] = []
         for raw in lrc.split(whereSeparator: \.isNewline) {
             let row = String(raw)
@@ -85,9 +96,10 @@ final class Lyrics: ObservableObject {
             guard let last = stamps.last else { continue }
             let text = ns.substring(from: last.range.location + last.range.length).trimmingCharacters(in: .whitespaces)
             for stamp in stamps {
-                let minutes = Double(ns.substring(with: stamp.range(at: 1))) ?? 0
-                let seconds = Double(ns.substring(with: stamp.range(at: 2))) ?? 0
-                lines.append(Line(time: minutes * 60 + seconds, text: text))
+                let hours = stamp.range(at: 1).location != NSNotFound ? (Double(ns.substring(with: stamp.range(at: 1))) ?? 0) : 0
+                let minutes = Double(ns.substring(with: stamp.range(at: 2))) ?? 0
+                let seconds = Double(ns.substring(with: stamp.range(at: 3))) ?? 0
+                lines.append(Line(time: hours * 3600 + minutes * 60 + seconds, text: text))
             }
         }
         return lines.sorted { $0.time < $1.time }

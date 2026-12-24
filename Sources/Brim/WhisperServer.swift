@@ -80,7 +80,21 @@ enum WhisperServer {
         let running = process
         process = nil
         ready = false
-        if let running, running.isRunning { running.terminate() }
+        if let running {
+            if running.isRunning { running.terminate() }
+            // Process.terminate() can miss a helper started on the server
+            // queue. SIGTERM still stops that pid.
+            let pid = running.processIdentifier
+            if pid > 1 {
+                kill(pid, SIGTERM)
+                #if os(Linux)
+                // A helper started off the main thread can inherit a blocked
+                // signal mask, so SIGTERM never arrives. SIGKILL still does.
+                if kill(pid, 0) == 0 { kill(pid, SIGKILL) }
+                #endif
+            }
+            running.waitUntilExit()
+        }
         try? FileManager.default.removeItem(at: pidFile)
     }
 

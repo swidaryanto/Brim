@@ -59,12 +59,13 @@ Source files below live in [Sources/Brim](Sources/Brim). Test names expand to `s
 
 | Area | Start with | Tests |
 | --- | --- | --- |
-| App lifecycle, provider fetches, cache, quota panel, menu bar | `main.swift`, `Insights.swift` | parser, reset, windows, codex, gemini, insights, panel |
+| App lifecycle, provider fetches, cache, quota panel, menu bar | `main.swift`, `Insights.swift` | parser, quota, reset, windows, codex, gemini, insights, panel |
 | Touch Bar, shared dot animation, battery menu | `TouchBar.swift`, `SettingsView.swift`, `main.swift`, `UsageDots.swift`, `Power.swift`, `BatteryMenu.swift` | touchbar, battery, panel |
 | Voice shortcut, recording, cleanup, offline transcription | `VoiceIsland.swift`, `Voice.swift`, `Whisper.swift`, `WhisperServer.swift`, `VoiceDebug.swift`, `OfficeNetwork.swift` | voice, send, whisper, whisper-idle |
 | Music and synchronized lyrics | `NowPlaying.swift`, `NowPlayingViews.swift`, `Lyrics.swift`, `support/nowplaying/` at repo root | lyrics, lyric-split, playback |
 | Tasks and meetings | `Todoist.swift`, `TodoistViews.swift`, `Reminders.swift`, `CalendarWatch.swift`, `CalendarViews.swift` | todoist, reminders, meetings |
 | Settings, alerts, screen sharing | `SettingsView.swift`, `BrimFeatures.swift`, `AlertIsland.swift`, `CaptureStealth.swift` | panel plus manual checks for the changed behavior |
+| App icon | `support/AppIcon.png`, `support/AppIcon-Dark.png`, `support/AppIcon-Light.png`, `support/AppIcon.icns`, `support/Assets.xcassets/AppIcon.appiconset/` | visual check of the full-bleed masters and generated sizes |
 
 ## Decisions to preserve unless the design changes
 
@@ -101,6 +102,10 @@ Source files below live in [Sources/Brim](Sources/Brim). Test names expand to `s
 - Double-press Globe to dictate. Start Whisper on demand while recording. Avoid launch-time model warm-up. Keep it available for two idle minutes after use, then release it. Disabling voice or switching away from Whisper stops it immediately. Startup cleanup checks for a matching orphan left by a forced quit.
 - The idle test uses a temporary helper and accelerated timing. For an end-to-end check, use a non-sensitive phrase, dismiss the preview with Escape, and verify the helper exits after two idle minutes. A previous hardware test released roughly 636 MB. Actual memory use varies.
 - Voice benchmarking can retain recordings and transcripts locally. Check `voiceBenchmark` and `voiceDebug` before microphone tests. Dry-run flags can log speech. Use synthetic data in tests and handoffs. Restore diagnostic flags after testing. Turning off benchmarking leaves prior files in place.
+### App icon
+
+- Keep the macOS app icon full-bleed. `support/AppIcon-Dark.png` is the default 1024×1024 master, `support/AppIcon.png` stays identical to it, and `support/AppIcon-Light.png` is the light variant. Do not bake a squircle mask or transparent outer padding; macOS 26 already applies the outer icon shape.
+- `support/Assets.xcassets/AppIcon.appiconset/Contents.json` maps both the default and dark slots to the `*_dark.png` files. Keep the unused `*_light.png` filenames in that folder. Downscale from the 1024 masters with Lanczos. `support/AppIcon.icns` is built from the dark master and must contain opaque PNG chunks for 16, 32, 64, 128, 256, 512 and 1024 px. `scripts/install.sh` copies that `.icns` into the app bundle. `scripts/build-icon-assets.sh` can compile `Assets.car` on macOS with Xcode.
 
 ## Handoff log
 
@@ -124,3 +129,16 @@ Keep the newest entries first. Record durable decisions above and keep this log 
 | 2026-12-17–18 | `df01f56`, `e4688d0`, `78aeb90`, `911b3cb` established dark-surface contrast, the battery ring, dotted Standard mode, Simple gauges and smaller text. | Rendering checks passed across Light and Dark Mode. |
 | 2026-12-17 | `bea4cb8` made Grok Details independent of the breakdown. `00f9fd5` moved Whisper loading to first use. | Parser tests and real Indonesian dictation with idle shutdown verified. |
 | 2026-12-16 | `2d9dfab`, `fb01446`, `c0b88a8` restored weekly Grok readings after a legacy login failed. | Verified automatic refresh by checking successive saved timestamps. |
+| 2026-12-24 | Replaced the padded squircle app icon with approved full-bleed dark and light artwork so macOS 26 does not wrap a second outer mask around the old icon. | Masters, asset-catalog sizes and `.icns` PNG chunks are opaque and match the expected dimensions. Sixteen Foundation test scripts passed on Linux. AppKit/IOKit scripts, `Assets.car` compilation and the Finder/Dock icon still need macOS. |
+| 2026-12-23 | Added `scripts/test-quota.sh` for Claude dates, Grok CLI usage and 429 backoff. Those checks lived only in `scripts/test-parser.sh`, which needs AppKit and cannot run on Linux. | `scripts/test-quota.sh` covers fractional dates, CLI fallbacks and backoff. |
+| 2026-12-23 | Todoist tests now cover JSON task parsing, default priority, recurrence and leap days. `scripts/test-todoist.sh` had only checked due-date strings and sort order. | `scripts/test-todoist.sh` covers missing fields, defaults and 29 February. |
+| 2026-12-23 | Reminder tests now cover midnight and reject 24:00. "Call 00.00" already set 00:00, and "Call 24.00" already stayed in the title, but those edges were untested. | `scripts/test-reminders.sh` covers 00.00, 0000, 23.59 and 24:00. |
+| 2026-12-23 | Insights tests now cover an empty cwd and cache-token totals. Those lines already counted as Other and summed cache tokens, but `scripts/test-insights.sh` only checked a normal project line. | `scripts/test-insights.sh` covers empty cwd, cache tokens and a missing request id. |
+| 2026-12-23 | Whisper idle shutdown now signals the helper pid after Process.terminate() and waits for exit. On Linux, a helper started on the server queue inherited a blocked signal mask, so terminate() and SIGTERM left it running. The idle test also uses `$TMPDIR` or `/tmp` and imports FoundationNetworking. | `scripts/test-whisper-idle.sh` runs on Linux. |
+| 2026-12-23 | INSTALL.md now tells an installer to mention Codex when a session is missing, and not to read `~/.codex/auth.json`. Codex usage was already optional in the app. | INSTALL.md sign-in and credential list include Codex. |
+| 2026-12-23 | README no longer tells people to use the Touch Bar chevron for Escape. That button was removed; the chevron still hands the bar back to the front app. | README Touch Bar copy matches the current bar. |
+| 2026-12-23 | Synced lyrics now read "[01:02:03.00]" hour stamps. Those lines were dropped, so a long track lost its later cues. | `scripts/test-lyrics.sh` covers hour stamps beside the usual mm:ss form. |
+| 2026-12-23 | Lyric artist cleanup now drops "– Topic" and "— Topic" the same way as "- Topic". An en dash or em dash previously stayed in the LRCLIB artist name. | `scripts/test-lyrics.sh` covers both Topic dashes. |
+| 2026-12-23 | Meeting notes now recognize an uppercase "HTTPS://" join link. The URL pattern was case-sensitive, so those notes had no Join button. | `scripts/test-meetings.sh` covers HTTPS Zoom and Meet links. |
+| 2026-12-23 | Meeting Join now prefers a Google Meet link even when the host is written "Meet.Google.com". The host check was case-sensitive, so Zoom won. | `scripts/test-meetings.sh` covers a mixed-case Meet host beside a Zoom link. |
+| 2026-12-23 | Voice cleanup now keeps "Wispr Flow" when the recognizer already heard "wispr flow". The first word was capitalized and "flow" stayed lowercase. | `scripts/test-voice.sh` covers "wispr flow" and "open wispr flow". |

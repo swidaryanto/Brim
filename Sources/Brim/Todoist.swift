@@ -45,9 +45,9 @@ struct TodoTask: Identifiable, Equatable {
     }
 
     // Overdue first, then by time, then the more urgent ones.
-    static func sorted(_ tasks: [TodoTask], now: Date = Date()) -> [TodoTask] {
+    static func sorted(_ tasks: [TodoTask], now: Date = Date(), calendar: Calendar = .current) -> [TodoTask] {
         tasks.sorted { a, b in
-            let ao = a.overdue(now: now), bo = b.overdue(now: now)
+            let ao = a.overdue(now: now, calendar: calendar), bo = b.overdue(now: now, calendar: calendar)
             if ao != bo { return ao }
             let ad = a.due ?? .distantFuture, bd = b.due ?? .distantFuture
             if ad != bd { return ad < bd }

@@ -319,7 +319,7 @@ final class CalendarWatch: ObservableObject {
 
     static func urlInText(_ text: String, preferMeet: Bool) -> URL? {
         let pattern = #"https?://[^\s<>\"]+"#
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
         let range = NSRange(text.startIndex..., in: text)
         let matches = regex.matches(in: text, range: range)
         var urls: [URL] = []
@@ -331,7 +331,7 @@ final class CalendarWatch: ObservableObject {
             guard let url = URL(string: raw) else { continue }
             urls.append(url)
         }
-        if preferMeet, let meet = urls.first(where: { $0.host?.contains("meet.google") == true }) { return meet }
+        if preferMeet, let meet = urls.first(where: { $0.host?.localizedCaseInsensitiveContains("meet.google") == true }) { return meet }
         return urls.first
     }
 

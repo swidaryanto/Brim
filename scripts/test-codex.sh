@@ -88,5 +88,31 @@ assert(usage(["rate_limit": [:]]) == nil)
 assert(CodexUsage.parse(["rate_limit": ["primary_window": ["used_percent": NSNumber(value: Double.nan)]]]) == nil)
 assert(CodexUsage.parse(["rate_limit": ["primary_window": ["used_percent": NSNumber(value: Double.infinity)]]]) == nil)
 print("Passed: Codex clamping, additional limits, and invalid payloads")
+
+// A weekly-only plan still parses, an unknown plan keeps a readable name,
+// and an extra limit with no name falls back to "Additional usage".
+let weeklyOnly = usage([
+    "plan_type": "edu",
+    "rate_limit": [
+        "secondary_window": ["used_percent": 20, "limit_window_seconds": 604800, "reset_after_seconds": 7200],
+    ],
+    "additional_rate_limits": [
+        [
+            "rate_limit": [
+                "primary_window": ["used_percent": 10, "limit_window_seconds": 18000],
+            ],
+        ],
+        [
+            "limit_name": "Empty extra",
+            "rate_limit": [:],
+        ],
+    ],
+])!
+assert(weeklyOnly.plan == "Edu")
+assert(weeklyOnly.window.seconds == 604800 && weeklyOnly.window.remaining == 80)
+assert(weeklyOnly.window.reset == now.addingTimeInterval(7200))
+assert(weeklyOnly.groups.count == 2 && weeklyOnly.groups[1].name == "Additional usage")
+assert(weeklyOnly.groups[1].windows[0].remaining == 90)
+print("Passed: Codex weekly-only windows, unknown plans, and unnamed extra limits")
 SWIFT
 swift "$test_file"

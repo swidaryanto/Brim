@@ -28,7 +28,7 @@
 
 <p align="center"><img src="docs/alert.png" alt="Reminder due: the island shows the task with Done and dismiss" width="386"></p>
 
-- **Todoist and Reminders** in one list: today and overdue, tick to complete, and add new ones ("Call bank 14.30", "Standup besok 09.15"). Todoist's own date syntax works when adding to Todoist.
+- **Todoist and Reminders** in one list: today and overdue, tick to complete, and add new ones ("Call bank 14.30", "Standup besok 09.15", "Meeting jam 8"). Todoist's own date syntax works when adding to Todoist.
 - **Due alerts:** when a task or reminder with a time is due, the notch grows into a card with **Done** and dismiss, then shrinks back.
 
 **Voice typing**
@@ -52,7 +52,7 @@
 **Touch Bar (optional)**
 - Takes over the whole Touch Bar like [Pock](https://pock.app). From left to right you’ll see usage chips starting with Claude, a track title when available, local date above the time, the Mac’s battery percentage, play/pause, and volume and brightness meters you can slide. In Standard, turn off **Show dots** to center percentages and reset times beside the logos. The Usage panel keeps its dots. Simple mode pairs each logo with a vertical battery-style gauge. In both styles the ring left of Play is green above 60%, amber from 21% to 60%, and red at 20% or below. While charging, it turns cyan and shows a gently pulsing lightning bolt. The bolt stays still when Reduce Motion is enabled. Tap the ring to see charge, power source, estimated time to full when available, and Low Power Mode. The menu also opens Battery Settings, Battery Health, and Activity Monitor.
 
-On Macs without a physical Escape key, use the rightmost chevron to return to the active app’s Touch Bar when you need Escape.
+The rightmost chevron hands the Touch Bar back to the front app. A Brim button in the Control Strip brings Brim’s Touch Bar back.
 
 **Looks**
 - **Two styles:** **Notch** hangs from the top edge like the notch itself. **Island** is a floating pill that grows into a rounded card, like the iPhone's Dynamic Island. The style applies to everything: the panel, music, alerts, voice, and the brightness and volume tabs.
@@ -181,15 +181,25 @@ Lyrics depend on LRCLIB having the song; without synced lyrics the music tab sho
 ```sh
 swift build -c release   # with Command Line Tools on macOS 27, prefix SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk
 zsh scripts/test-parser.sh
+zsh scripts/test-quota.sh      # Claude dates, Grok CLI usage, and 429 backoff
 zsh scripts/test-gemini.sh     # Neon bucket choice and the 5-hour vs weekly window
 zsh scripts/test-codex.sh      # Codex plan names, windows, clamping and extra limits
+zsh scripts/test-windows.sh    # quota window labels, including "1 hour" and "1 minute"
+zsh scripts/test-reset.sh      # reset phrases for today, this week, and a missing time
 zsh scripts/test-panel.sh
 zsh scripts/test-insights.sh
-zsh scripts/test-reminders.sh
+zsh scripts/test-reminders.sh  # quick-add times, pukul, jam, tomorrow, besok and lusa
+zsh scripts/test-todoist.sh    # due dates, overdue, and sort order
 zsh scripts/test-meetings.sh   # join links, host labels, and WIB start times
-zsh scripts/test-voice.sh      # voice cleanup: fillers, repeats, macOS/iOS/iPhone spelling
+zsh scripts/test-voice.sh      # voice cleanup: fillers, repeats, product and OS names
+zsh scripts/test-send.sh       # kirim / send ends dictation without typing the command
 zsh scripts/test-whisper.sh    # Whisper sentence case keeps acronyms
+zsh scripts/test-whisper-idle.sh
 zsh scripts/test-lyrics.sh     # lyric titles drop YouTube markers
+zsh scripts/test-lyric-split.sh
+zsh scripts/test-time.sh       # music and voice clock labels
+zsh scripts/test-touchbar.sh
+zsh scripts/test-battery.sh
 zsh scripts/build-whisper.sh   # whisper.cpp + model, also run by install.sh
 ```
 
