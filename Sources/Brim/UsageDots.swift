@@ -103,3 +103,68 @@ struct UsageDots: NSViewRepresentable {
                      animated: meter.window?.isVisible == true, reduceMotion: reduceMotion)
     }
 }
+
+// Slim 6 pt ordered-dither (Bayer 4×4) bar used in the Usage panel.
+// Pauses its animation clock whenever the panel is closed or Reduce Motion is enabled.
+struct UsageDitherLine: View {
+    let reading: QuotaWindow
+    let color: Color
+    let active: Bool
+    var phase: Double = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let bayer4: [[Double]] = [
+        [ 0,  8,  2, 10],
+        [12,  4, 14,  6],
+        [ 3, 11,  1,  9],
+        [15,  7, 13,  5]
+    ].map { $0.map { ($0 + 0.5) / 16.0 } }
+
+    var body: some View {
+        let animate = active && !reduceMotion
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !animate)) { timeline in
+            let t = animate ? timeline.date.timeIntervalSinceReferenceDate * 2.0 : 0
+            Canvas { context, size in
+                drawBar(in: &context, size: size, time: t)
+            }
+        }
+        .frame(height: 6)
+        .background(Color.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+        .accessibilityHidden(true)
+    }
+
+    private func drawBar(in context: inout GraphicsContext, size: CGSize, time t: Double) {
+        let cell: CGFloat = 1.5
+        let dotSize: CGFloat = 1.2
+        let cols = Int(size.width / cell)
+        let rows = Int(size.height / cell)
+        guard cols > 0, rows > 0 else { return }
+
+        let pct = max(0, min(100, Double(reading.remaining)))
+        let edge = (pct / 100.0) * Double(cols)
+        let spread = 16.0
+        let trackColor = Color.white.opacity(0.2)
+
+        for r in 0..<rows {
+            let bayerRow = Self.bayer4[r & 3]
+            let y = CGFloat(r) * cell
+            for c in 0..<cols {
+                let wave = sin(t + Double(c) * 0.24 + Double(r) * 0.8 + phase) * 0.08
+                let d = (edge - Double(c)) / spread
+                let density: Double
+                if d >= 0.72 {
+                    density = min(1.0, 0.94 + wave * 0.35)
+                } else if d > -0.55 {
+                    density = max(0.0, min(1.0, (d + 0.55) / 1.27 + wave))
+                } else {
+                    density = 0.045
+                }
+                if density > bayerRow[c & 3] {
+                    let rect = CGRect(x: CGFloat(c) * cell, y: y, width: dotSize, height: dotSize)
+                    context.fill(Path(rect), with: .color(d > -0.55 ? color : trackColor))
+                }
+            }
+        }
+    }
+}

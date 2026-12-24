@@ -768,7 +768,8 @@ struct QuotaPanel: View {
                         plan: model.snapshot?.plan,
                         window: windows[0],
                         barColor: ClaudeMascot.orange,
-                        stale: model.stale
+                        stale: model.stale,
+                        phase: 0
                     ) { ClaudeMascot(unit: 1.05) }
                 } else {
                     HStack(spacing: 8) {
@@ -791,7 +792,8 @@ struct QuotaPanel: View {
                         plan: grok.plan,
                         window: grok.window,
                         barColor: GrokMark.green,
-                        stale: model.grokStale
+                        stale: model.grokStale,
+                        phase: 1.3
                     ) { GrokMark(size: 13) }
                 } else if let error = model.grokError {
                     errorRow(name: "Grok", error: error) { GrokMark(size: 13) }
@@ -802,7 +804,8 @@ struct QuotaPanel: View {
                         plan: gemini.plan,
                         window: gemini.window,
                         barColor: Color(red: 0.39, green: 0.66, blue: 1.0),
-                        stale: model.geminiStale
+                        stale: model.geminiStale,
+                        phase: 2.6
                     ) { NeonMark(size: 13) }
                 } else if let error = model.geminiError {
                     errorRow(name: "Gemini", error: error) { NeonMark(size: 13) }
@@ -813,7 +816,8 @@ struct QuotaPanel: View {
                         plan: codex.plan,
                         window: codex.window,
                         barColor: Color.white.opacity(0.88),
-                        stale: model.codexStale
+                        stale: model.codexStale,
+                        phase: 3.9
                     ) { CodexMark(size: 13) }
                 } else if let error = model.codexError {
                     errorRow(name: "Codex", error: error) { CodexMark(size: 13) }
@@ -851,24 +855,20 @@ struct QuotaPanel: View {
         window: QuotaWindow,
         barColor: Color,
         stale: Bool,
+        phase: Double,
         @ViewBuilder icon: () -> Icon
     ) -> some View {
         let fillColor: Color = window.remaining <= 10 ? .red : (window.remaining <= 20 ? .orange : barColor)
         let tip = [name, plan, "\(window.label): \(window.remaining)% left", resetPhrase(window)]
             .compactMap { $0 }.joined(separator: " · ")
-        return HStack(spacing: 8) {
+        return HStack(spacing: 10) {
             HStack(spacing: 6) {
                 icon().frame(width: 17, height: 14, alignment: .center)
                 Text(name).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
-                Text(compactWindowTag(window))
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 5).padding(.vertical, 1.5)
-                    .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-            }.frame(width: 106, alignment: .leading)
+            }.frame(width: 74, alignment: .leading)
             HStack(spacing: 8) {
-                UsageDots(reading: window, color: fillColor)
-                    .frame(maxWidth: .infinity).frame(height: 6).accessibilityHidden(true)
+                UsageDitherLine(reading: window, color: fillColor, active: model.expanded, phase: phase)
+                    .frame(maxWidth: .infinity)
                 HStack(alignment: .firstTextBaseline, spacing: 2.5) {
                     Text("\(window.remaining)%")
                         .font(.system(size: 12.5, weight: .semibold))
@@ -879,24 +879,24 @@ struct QuotaPanel: View {
                 }
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
-                .frame(width: 58, alignment: .trailing)
+                .frame(width: 56, alignment: .trailing)
                 Text(compactReset(window))
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .lineLimit(1)
-                    .frame(width: 62, alignment: .trailing)
+                    .frame(width: 58, alignment: .trailing)
             }
             .opacity(stale ? 0.65 : 1)
         }
         .help(stale ? "\(tip) (stale — refreshing)" : tip)
     }
     private func errorRow<Icon: View>(name: String, error: String, @ViewBuilder icon: () -> Icon) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             HStack(spacing: 6) {
                 icon().frame(width: 17, height: 14, alignment: .center)
                 Text(name).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
-            }.frame(width: 106, alignment: .leading)
+            }.frame(width: 74, alignment: .leading)
             Label(error, systemImage: "exclamationmark.circle")
                 .font(.system(size: 11)).foregroundStyle(.orange)
                 .lineLimit(1).truncationMode(.tail)
