@@ -1,0 +1,18 @@
+AGENTS.md
+  h_a1b44e13987d4b 83,116
+Sources/Brim/UsageDots.swift
+  h_a1b44e13987d4b 106-170
+Sources/Brim/main.swift
+  h_a1b44e13987d4b 771-772,795-796,807-808,819-820,858,864,868,870-871,882,888,895,899
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f254ca7c873bb27895d25ee58c8ad80c27bf1080",
+  "prompts": {},
+  "humans": {
+    "h_a1b44e13987d4b": {
+      "author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
