@@ -42,6 +42,7 @@ Source files below live in [Sources/Brim](Sources/Brim). Test names expand to `s
 | Music and synchronized lyrics | `NowPlaying.swift`, `NowPlayingViews.swift`, `Lyrics.swift`, `support/nowplaying/` at repo root | lyrics, lyric-split, time |
 | Tasks and meetings | `Todoist.swift`, `TodoistViews.swift`, `Reminders.swift`, `CalendarWatch.swift`, `CalendarViews.swift` | todoist, reminders, meetings |
 | Settings, alerts, screen sharing | `SettingsView.swift`, `BrimFeatures.swift`, `AlertIsland.swift`, `CaptureStealth.swift` | panel plus manual checks for the changed behavior |
+| App icon | `support/AppIcon.png`, `support/AppIcon-Dark.png`, `support/AppIcon-Light.png`, `support/AppIcon.icns`, `support/Assets.xcassets/AppIcon.appiconset/` | visual check of the full-bleed masters and generated sizes |
 
 ## Decisions to preserve unless the design changes
 
@@ -54,12 +55,18 @@ Source files below live in [Sources/Brim](Sources/Brim). Test names expand to `s
 - Battery data comes from IOKit independently of the menu bar icon. The ring is green at 61–100%, amber at 21–60%, red at 0–20%. Active charging overrides the range with cyan. Only the lightning bolt pulses, over 1.4 seconds. Reduce Motion keeps it still. Connecting power and actively charging are distinct.
 - Tapping the ring opens Brim's AppKit menu. Keep status labels readable and noninteractive. Activity Monitor provides access to per-app energy details. `zsh scripts/test-battery.sh --interactive` briefly opens and dismisses the menu using a live battery reading.
 
+### App icon
+
+- Keep the macOS app icon full-bleed. `support/AppIcon-Dark.png` is the default 1024×1024 master, `support/AppIcon.png` stays identical to it, and `support/AppIcon-Light.png` is the light variant. Do not bake a squircle mask or transparent outer padding; macOS 26 already applies the outer icon shape.
+- `support/Assets.xcassets/AppIcon.appiconset/Contents.json` maps both the default and dark slots to the `*_dark.png` files. Keep the unused `*_light.png` filenames in that folder. Downscale from the 1024 masters with Lanczos. `support/AppIcon.icns` is built from the dark master and must contain opaque PNG chunks for 16, 32, 64, 128, 256, 512 and 1024 px. `scripts/install.sh` copies that `.icns` into the app bundle. `scripts/build-icon-assets.sh` can compile `Assets.car` on macOS with Xcode.
+
 ## Handoff log
 
 Keep the newest entries first. Record durable decisions above and keep this log short. Use Git history for older implementation details. For each completed change, include the date, behavior and reason, verification, and any unresolved issue. Add a commit or PR reference when known. Never invent a hash for an uncommitted change.
 
 | Date | Change and rationale | Verification and follow-up |
 | --- | --- | --- |
+| 2026-12-24 | Replaced the padded squircle app icon with approved full-bleed dark and light artwork so macOS 26 does not wrap a second outer mask around the old icon. | Masters, asset-catalog sizes and `.icns` PNG chunks are opaque and match the expected dimensions. Sixteen Foundation test scripts passed on Linux. AppKit/IOKit scripts, `Assets.car` compilation and the Finder/Dock icon still need macOS. |
 | 2026-12-23 | Added `scripts/test-quota.sh` for Claude dates, Grok CLI usage and 429 backoff. Those checks lived only in `scripts/test-parser.sh`, which needs AppKit and cannot run on Linux. | `scripts/test-quota.sh` covers fractional dates, CLI fallbacks and backoff. |
 | 2026-12-23 | Todoist tests now cover JSON task parsing, default priority, recurrence and leap days. `scripts/test-todoist.sh` had only checked due-date strings and sort order. | `scripts/test-todoist.sh` covers missing fields, defaults and 29 February. |
 | 2026-12-23 | Reminder tests now cover midnight and reject 24:00. "Call 00.00" already set 00:00, and "Call 24.00" already stayed in the title, but those edges were untested. | `scripts/test-reminders.sh` covers 00.00, 0000, 23.59 and 24:00. |
