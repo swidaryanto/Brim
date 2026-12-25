@@ -74,6 +74,17 @@ func parseLogLine(_ line: Data) -> (key: String, entry: LogEntry)? {
     let project = cwd.isEmpty ? "Other" : URL(fileURLWithPath: cwd).lastPathComponent
     return (id, LogEntry(time: time, model: model, project: project, tokens: tokens))
 }
+// Darwin drops each chunk's JSON objects with an autorelease pool. Linux
+// Foundation has no pool, so the same 1 MiB read runs without one and
+// `scripts/test-insights.sh` can compile the scanner there.
+private func withScanPool<T>(_ body: () throws -> T) rethrows -> T {
+#if canImport(Darwin)
+    try autoreleasepool(invoking: body)
+#else
+    try body()
+#endif
+}
+
 // Formatters are costly to create, so the scan reuses two. Only the scanner
 // actor and tests call this, never concurrently.
 private nonisolated(unsafe) let fractionalDates: ISO8601DateFormatter = {
@@ -192,7 +203,7 @@ actor LogScanner {
                 // any unfinished line. Stop at the snapshot even if a writer is busy.
                 while cursor < size {
                     let count = Int(min(size - cursor, 1024 * 1024))
-                    let read = try autoreleasepool { () -> Int in
+                    let read = try withScanPool { () -> Int in
                         guard let chunk = try handle.read(upToCount: count) else { return 0 }
                         consume(chunk, pending: &pending, cutoff: cutoff)
                         return chunk.count

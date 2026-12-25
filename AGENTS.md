@@ -88,7 +88,7 @@ Source files below live in [Sources/Brim](Sources/Brim). Test names expand to `s
 ### Idle performance
 
 - Use [Pock](https://pock.app/) as the Touch Bar interaction benchmark. See the [comparison and measurement procedure](docs/performance-comparison.md). Keep documented feature comparisons separate from measured performance.
-- The activity scanner reads at most 1 MiB per chunk and carries partial lines across chunks. Keep incomplete final lines for the next scan. Run `zsh scripts/test-insights.sh` after scanner changes.
+- The activity scanner reads at most 1 MiB per chunk and carries partial lines across chunks. Keep incomplete final lines for the next scan. Darwin wraps each chunk in an autorelease pool; Linux Foundation has no pool, so the same read runs without one. Run `zsh scripts/test-insights.sh` after scanner changes.
 - Mount the refresh animation only during a visible sync. Hide the hosting view after collapse and show it before opening. Check reopening after Escape and switching tabs while loading.
 
 - Compare release builds under the same conditions. Record panel visibility, playback, charging and Touch Bar mode. Sample Brim with `top -l 7 -s 2 -pid "$(pgrep -x Brim)" -stats pid,command,cpu,mem,power,idlew` and discard the first CPU sample. A short sample cannot establish battery life or long-term memory stability.
@@ -113,6 +113,7 @@ Keep the newest entries first. Record durable decisions above and keep this log 
 
 | Date | Change and rationale | Verification and follow-up |
 | --- | --- | --- |
+| 2026-12-25 | The Claude log scanner used Darwin-only `autoreleasepool`, so `scripts/test-insights.sh` failed to compile on Linux. Each 1 MiB chunk still uses a pool on macOS; Linux runs the same read without one. | `scripts/test-insights.sh` plus the other Linux Foundation scripts. AppKit scripts and a macOS release build still need a Mac. |
 | 2026-12-24 | Replaced the Usage panel's 15 dots with a slim 6 pt animated Bayer 4×4 ordered-dither line (`UsageDitherLine`) and removed the `5h`/`Wk` pills next to provider names to give the meter more width. Pauses animation when collapsed or Reduce Motion is on. Kept `UsageDotMeter` intact for Touch Bar Standard. | Verified with `test-touchbar.sh`, `test-panel.sh`, `test-windows.sh`, release build and signed local install. |
 | 2026-12-22 | Keep the current Touch Bar design. Restored Standard with dots off after the battery comparison. | Two 90-second runs averaged 2.91 W in menu bar mode and 3.15 W in Touch Bar mode across the whole Mac. Brightness reported 32 nits in both. The test could not isolate illumination cost or predict battery life. |
 | 2026-12-21 | Removed the Touch Bar Escape button and spacer so Claude comes first in both layouts. Removed the associated Accessibility request. | Touch Bar order, rendering, battery and panel checks passed. Signed release installed with dots off. Physical appearance unverified. |
