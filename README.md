@@ -19,3 +19,5 @@
 **Looks.** Notch hangs from the top edge. Island is a floating pill that grows into a rounded card. The style applies to the panel, music, alerts, voice, and the brightness and volume tabs.
 
 MIT licensed.
+
+Live: [lab.widaryanto.com/brim](https://lab.widaryanto.com/brim/)
