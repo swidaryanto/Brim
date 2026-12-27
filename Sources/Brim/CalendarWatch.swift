@@ -198,7 +198,6 @@ final class CalendarWatch: ObservableObject {
 
     private func updateToday(_ events: [EKEvent], startOfDay: Date, endOfDay: Date) {
         let allow = MeetingSettings.calendarAllowlist
-        let maxDuration = MeetingSettings.maxDurationHours * 3600
         let items: [CalendarMeeting] = events.compactMap { event in
             guard !event.isAllDay else { return nil }
             let title = event.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -206,7 +205,7 @@ final class CalendarWatch: ObservableObject {
             guard let start = event.startDate, let end = event.endDate else { return nil }
             guard start >= startOfDay, start < endOfDay else { return nil }
             let duration = end.timeIntervalSince(start)
-            guard duration > 0, duration < maxDuration else { return nil }
+            guard Self.fitsDurationLimit(duration, maxHours: MeetingSettings.maxDurationHours) else { return nil }
             if !allow.isEmpty, let id = event.calendar?.calendarIdentifier, !allow.contains(id) { return nil }
             let id = event.eventIdentifier ?? event.calendarItemIdentifier
             let key = MeetingSettings.instanceKey(eventID: id, start: start)
@@ -294,7 +293,7 @@ final class CalendarWatch: ObservableObject {
         guard !title.isEmpty else { return nil }
         guard let start = event.startDate, let end = event.endDate else { return nil }
         let duration = end.timeIntervalSince(start)
-        guard duration > 0, duration < MeetingSettings.maxDurationHours * 3600 else { return nil }
+        guard Self.fitsDurationLimit(duration, maxHours: MeetingSettings.maxDurationHours) else { return nil }
         let allow = MeetingSettings.calendarAllowlist
         if !allow.isEmpty, let id = event.calendar?.calendarIdentifier, !allow.contains(id) { return nil }
         if declined(event) { return nil }
@@ -315,6 +314,12 @@ final class CalendarWatch: ObservableObject {
             if let url = urlInText(chunk, preferMeet: true) { return url }
         }
         return nil
+    }
+
+    // Settings ignore events longer than 2, 4 or 8 hours. An event that
+    // lasts exactly that long is still within the limit.
+    static func fitsDurationLimit(_ duration: TimeInterval, maxHours: Double) -> Bool {
+        duration > 0 && duration <= maxHours * 3600
     }
 
     static func urlInText(_ text: String, preferMeet: Bool) -> URL? {
