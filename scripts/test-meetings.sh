@@ -5,9 +5,9 @@ test_file="$(mktemp /tmp/brim-meetings-test.XXXXXX.swift)"
 trap 'rm -f "$test_file"' EXIT
 print 'import Foundation' > "$test_file"
 print 'enum CalendarWatch {' >> "$test_file"
-# Join links and clock labels are pure Foundation. EventKit stays in CalendarWatch.swift.
+# Join links, duration limits and clock labels are pure Foundation. EventKit stays in CalendarWatch.swift.
 awk '
-  /^    static func urlInText/ {p=1}
+  /^    static func fitsDurationLimit/ {p=1}
   p {print}
   /^    static func minutesUntil/ {m=1}
   m && /^    }$/ {exit}
@@ -55,5 +55,18 @@ assert(CalendarWatch.minutesUntil(morning.addingTimeInterval(61), from: morning)
 assert(CalendarWatch.minutesUntil(morning.addingTimeInterval(1), from: morning) == 1)
 assert(CalendarWatch.minutesUntil(morning.addingTimeInterval(-180), from: morning) == 1)
 print("Passed: join links prefer Meet, hosts drop www, times are WIB, and the countdown stays at least 1 minute")
+
+// Settings say "Ignore events longer than" 2, 4 or 8 hours. An event that
+// lasts exactly that long used to be dropped by a strict less-than check.
+assert(CalendarWatch.fitsDurationLimit(3600, maxHours: 4))
+assert(CalendarWatch.fitsDurationLimit(4 * 3600, maxHours: 4), "exactly 4 hours is not longer than 4 hours")
+assert(!CalendarWatch.fitsDurationLimit(4 * 3600 + 1, maxHours: 4))
+assert(CalendarWatch.fitsDurationLimit(2 * 3600, maxHours: 2))
+assert(!CalendarWatch.fitsDurationLimit(2 * 3600 + 1, maxHours: 2))
+assert(CalendarWatch.fitsDurationLimit(8 * 3600, maxHours: 8))
+assert(!CalendarWatch.fitsDurationLimit(8 * 3600 + 1, maxHours: 8))
+assert(!CalendarWatch.fitsDurationLimit(0, maxHours: 4))
+assert(!CalendarWatch.fitsDurationLimit(-60, maxHours: 4))
+print("Passed: meetings keep an event that lasts exactly the duration limit")
 SWIFT
 swift "$test_file"
