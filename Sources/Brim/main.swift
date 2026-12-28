@@ -1070,7 +1070,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let pid = ProcessInfo.processInfo.processIdentifier
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
             .filter { $0.processIdentifier != pid && !$0.isTerminated }
-        guard !others.isEmpty else { return }
+        if others.isEmpty {
+            Recovery.start()
+            return
+        }
         others.sorted { ($0.launchDate ?? .distantFuture) < ($1.launchDate ?? .distantFuture) }.first?
             .activate(options: [.activateIgnoringOtherApps])
         DistributedNotificationCenter.default().post(name: .brimFocusRequest, object: nil)
@@ -2300,6 +2303,9 @@ extension AppDelegate: BrimSettingsDelegate {
     var whisperAvailable: Bool { Whisper.available }
 }
 
+// A helper can close stdin during a write. Let the writer handle EPIPE
+// instead of terminating Brim, even before the helper exit callback runs.
+signal(SIGPIPE, SIG_IGN)
 let appDelegate = AppDelegate()
 let application = NSApplication.shared
 application.delegate = appDelegate

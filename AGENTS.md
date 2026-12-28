@@ -14,6 +14,7 @@ Use this table to answer capability questions and triage missing features. It de
 
 | Area | What Brim does today | Dependencies and limits |
 | --- | --- | --- |
+| Recovery | The installed app starts a session-only launchd helper to reopen Brim after a signal or nonzero exit. | Normal Quit stays closed. Force Quit can restart Brim. Up to three attempts per five minutes. Requires an active monitor. |
 | AI usage | Shows remaining quota, reset times and threshold alerts for Claude, Grok Bot, Gemini Neon and Codex. | Uses existing provider logins. Readings are periodic and may be cached. Brim does not run chats, change provider limits or calculate bills. |
 | Grok Details | Shows weekly balance and plan from the dashboard or Grok CLI. | Only the dashboard provides a breakdown by source. A missing breakdown alone does not mean sync failed. |
 | Display | Offers menu bar pills, a top-of-screen panel and two Touch Bar layouts starting with Claude. Standard can hide its dots while keeping percentages and reset times. | The panel works without a notch. Touch Bar layouts require compatible hardware and working macOS APIs. Hiding the menu bar pills leaves quota refreshes running. |
@@ -59,7 +60,8 @@ Source files below live in [Sources/Brim](Sources/Brim). Test names expand to `s
 
 | Area | Start with | Tests |
 | --- | --- | --- |
-| App lifecycle, provider fetches, cache, quota panel, menu bar | `main.swift`, `Insights.swift` | parser, quota, reset, windows, codex, gemini, insights, panel |
+| App lifecycle, provider fetches, cache, quota panel, menu bar | `main.swift`, `Insights.swift` | parser, quota, reset, windows, codex, gemini, insights, panel, pipe |
+| Crash recovery | `Recovery.swift`, `support/recovery/main.swift` and `scripts/install.sh` at repo root | recovery, manual unexpected exit and Quit |
 | Touch Bar, shared dot animation, battery menu | `TouchBar.swift`, `SettingsView.swift`, `main.swift`, `UsageDots.swift`, `Power.swift`, `BatteryMenu.swift` | touchbar, battery, panel |
 | Voice shortcut, recording, cleanup, offline transcription | `VoiceIsland.swift`, `Voice.swift`, `Whisper.swift`, `WhisperServer.swift`, `VoiceDebug.swift`, `OfficeNetwork.swift` | voice, send, whisper, whisper-idle |
 | Music and synchronized lyrics | `NowPlaying.swift`, `NowPlayingViews.swift`, `Lyrics.swift`, `support/nowplaying/` at repo root | lyrics, lyric-split, playback |
@@ -84,6 +86,10 @@ Source files below live in [Sources/Brim](Sources/Brim). Test names expand to `s
 - The local date sits above the time, right-aligned immediately left of the battery, at 7 pt and 8 pt respectively. The existing five-second timer aligns to minute boundaries. Check midnight, long music titles and spacing on both display modes.
 - Battery data comes from IOKit independently of the menu bar icon. The ring is green at 61–100%, amber at 21–60%, red at 0–20%. Active charging overrides the range with cyan. Only the lightning bolt pulses, over 1.4 seconds. Reduce Motion keeps it still. Connecting power and actively charging are distinct.
 - Tapping the ring opens Brim's AppKit menu. Keep status labels readable and noninteractive. Activity Monitor provides access to per-app energy details. `zsh scripts/test-battery.sh --interactive` briefly opens and dismisses the menu using a live battery reading.
+
+### Crash recovery
+
+- Keep recovery independent of Open at login. The installer unloads `gui/$UID/id.septian.brim.recovery` before replacing Brim. The signed helper blocks on a single kernel exit notification for the current PID. Check `~/Library/Logs/Brim/recovery.log` for UTC events and `recovery-attempts.json` for the rolling limit. Launch failures before registration and hangs are outside its scope.
 
 ### Idle performance
 
@@ -113,6 +119,8 @@ Keep the newest entries first. Record durable decisions above and keep this log 
 
 | Date | Change and rationale | Verification and follow-up |
 | --- | --- | --- |
+| 2026-12-28 | Added session-only launchd recovery, local diagnostics and a three-attempt limit to prevent restart loops. | Parser and recovery fixtures passed. Signed install recovered from SIGTERM in under one second, stayed closed for 11 seconds after Quit and reopened with its monitor. |
+| 2026-12-28 | Brim exited on SIGPIPE at 00:26:20 WIB. Ignore SIGPIPE at startup and handle failed music and Keychain helper writes. | Original music write reproduced exit 141 with a closed pipe. Release build and pipe, playback, time and todoist tests passed. Verified signed local install and relaunch. The actual writer remains unknown. |
 | 2026-12-27 | Meetings ignored events that lasted exactly the 2, 4 or 8 hour limit. Settings say to ignore events longer than that, so an exact match is now kept. | `scripts/test-meetings.sh` covers the exact limit, one second over, and a zero or negative duration. AppKit scripts and a macOS release build still need a Mac. |
 | 2026-12-25 | The Claude log scanner used Darwin-only `autoreleasepool`, so `scripts/test-insights.sh` failed to compile on Linux. Each 1 MiB chunk still uses a pool on macOS; Linux runs the same read without one. | `scripts/test-insights.sh` plus the other Linux Foundation scripts. AppKit scripts and a macOS release build still need a Mac. |
 | 2026-12-24 | Replaced the Usage panel's 15 dots with a slim 6 pt animated Bayer 4×4 ordered-dither line (`UsageDitherLine`) and removed the `5h`/`Wk` pills next to provider names to give the meter more width. Pauses animation when collapsed or Reduce Motion is on. Kept `UsageDotMeter` intact for Touch Bar Standard. | Verified with `test-touchbar.sh`, `test-panel.sh`, `test-windows.sh`, release build and signed local install. |

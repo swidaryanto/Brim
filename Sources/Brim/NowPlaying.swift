@@ -1,4 +1,5 @@
 import AppKit
+import OSLog
 
 // What is playing on the Mac (any app or browser tab that reports to macOS
 // Now Playing, e.g. music.youtube.com in Chrome). Recent macOS hides these
@@ -44,6 +45,8 @@ final class NowPlaying: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.process = nil
+                self.input = nil
+                self.buffer.removeAll()
                 // Restart a few times if the helper stops unexpectedly.
                 if self.restarts < 3 {
                     self.restarts += 1
@@ -69,7 +72,13 @@ final class NowPlaying: ObservableObject {
         send("seek \(seconds)")
     }
     private func send(_ command: String) {
-        try? input?.write(contentsOf: Data((command + "\n").utf8))
+        guard let input else { return }
+        do {
+            try input.write(contentsOf: Data((command + "\n").utf8))
+        } catch {
+            self.input = nil
+            Logger(subsystem: "id.septian.brim", category: "NowPlaying").error("Music helper write failed")
+        }
     }
 
     private func receive(_ data: Data) {

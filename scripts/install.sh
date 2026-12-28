@@ -58,10 +58,15 @@ if [[ -x "$HOME/Library/Caches/Brim/whisper-server" ]]; then
   cp "$HOME/Library/Caches/Brim/whisper-server" "$app_dir/Contents/Resources/whisper-server"
 fi
 source "$project_dir/scripts/signing.sh"
+mkdir -p "$app_dir/Contents/Helpers"
+helper="$app_dir/Contents/Helpers/BrimRecovery"
+swiftc -O -target "$(uname -m)-apple-macosx14.0" support/recovery/main.swift -o "$helper"
+codesign --force "${brim_sign_args[@]}" "$helper"
 codesign --force "${brim_sign_args[@]}" "$app_dir" \
   || { print -u2 'Local signing failed; signing ad hoc.'; codesign --force --sign - "$app_dir"; }
 codesign --verify --deep --strict "$app_dir"
 # Replace the app only after the new build is ready.
+launchctl bootout "gui/$UID/id.septian.brim.recovery" 2>/dev/null || true
 pkill -x Brim 2>/dev/null || true
 ditto "$app_dir" "$installed_app"
 open "$installed_app"

@@ -233,7 +233,13 @@ final class Todoist: ObservableObject {
         let stdin = Pipe()
         process.standardInput = stdin
         guard (try? process.run()) != nil else { return (false, "") }
-        if let input { stdin.fileHandleForWriting.write(Data(input.utf8)) }
+        do {
+            if let input { try stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8)) }
+        } catch {
+            try? stdin.fileHandleForWriting.close()
+            process.waitUntilExit()
+            return (false, "")
+        }
         try? stdin.fileHandleForWriting.close()
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()

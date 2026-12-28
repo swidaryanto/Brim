@@ -18,6 +18,8 @@
 
 **Looks.** Notch hangs from the top edge. Island is a floating pill that grows into a rounded card. The style applies to the panel, music, alerts, voice, and the brightness and volume tabs.
 
+**Automatic recovery.** If Brim crashes or you force quit it, macOS can reopen it up to three times in five minutes. Choose **Quit Brim** to keep it closed. Recovery works independently of Open at Login and logs restart attempts locally in `~/Library/Logs/Brim/recovery.log`.
+
 MIT licensed.
 
 Live: [lab.widaryanto.com/brim](https://lab.widaryanto.com/brim/)
