@@ -1,0 +1,43 @@
+Sources/Brim/main.swift
+  s_1c8f2cd7b8c95f::t_033a7038ddc310 1073-1076
+  s_1c8f2cd7b8c95f::t_1eef212055a9f7 2306-2308
+support/recovery/main.swift
+  s_1c8f2cd7b8c95f::t_b588b5469c5d14 1-67
+  s_1c8f2cd7b8c95f::t_033a7038ddc310 68-72
+scripts/test-recovery.sh
+  s_1c8f2cd7b8c95f::t_f7b7e060e0c48a 12
+  s_1c8f2cd7b8c95f::t_e0a40fdeaa0498 1-11,13-25
+Sources/Brim/Recovery.swift
+  s_1c8f2cd7b8c95f::t_b588b5469c5d14 1-45
+scripts/test-pipe.sh
+  s_1c8f2cd7b8c95f::t_7442f01f2c0acd 1-31
+scripts/install.sh
+  s_1c8f2cd7b8c95f::t_033a7038ddc310 61-64,69
+README.md
+  s_1c8f2cd7b8c95f::t_6ba3a75a5ebafe 21
+  s_1c8f2cd7b8c95f::t_f5dd9517d547ba 22
+AGENTS.md
+  s_1c8f2cd7b8c95f::t_f0b1e390e902a3 123
+  s_1c8f2cd7b8c95f::t_d32297ac173db4 63
+  s_1c8f2cd7b8c95f::t_82e5f99984cd65 17,64,90-93,122
+Sources/Brim/NowPlaying.swift
+  s_1c8f2cd7b8c95f::t_1eef212055a9f7 2,48-49,75-81
+Sources/Brim/Todoist.swift
+  s_1c8f2cd7b8c95f::t_1eef212055a9f7 236-242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e1145abc4f2b56b9cfeb6727feb2d391ec92dffb",
+  "prompts": {},
+  "sessions": {
+    "s_1c8f2cd7b8c95f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ba8a-1834-72c0-a22b-d990839ddc8b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
