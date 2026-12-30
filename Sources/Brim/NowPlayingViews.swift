@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 enum PanelTab { case usage, music, tasks, meetings }
@@ -457,12 +458,17 @@ struct PlainLyricsView: View {
 // sized for the hovered player; its clear parts let clicks through.
 final class NowPlayingCompact {
     private let model: QuotaModel
+    private let player: NowPlaying
     private let panel: CompactPanel
     private var hideWork: DispatchWorkItem?
     private var hoverWork: DispatchWorkItem?
+    private var pausedCollapseWork: DispatchWorkItem?
+    private var stateWatch: AnyCancellable?
     private var monitors: [Any] = []
+    static let pausedCollapseDelay: TimeInterval = 5
     init(model: QuotaModel, player: NowPlaying, lyrics: Lyrics, open: @escaping () -> Void) {
         self.model = model
+        self.player = player
         panel = CompactPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.level = .popUpMenu
         panel.isOpaque = false
@@ -480,6 +486,29 @@ final class NowPlayingCompact {
         let handler: (NSEvent) -> Void = { [weak self] _ in self?.pointerMoved() }
         if let global = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: handler) { monitors.append(global) }
         if let local = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved, handler: { handler($0); return $0 }) { monitors.append(local) }
+        stateWatch = model.$compactExpanded.removeDuplicates()
+            .combineLatest(player.$playing.removeDuplicates())
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] expanded, playing in
+                self?.schedulePausedCollapse(expanded: expanded, playing: playing)
+            }
+    }
+    // Collapse the hover player after a short idle delay when playback is paused,
+    // even if the pointer never moves away or stops generating mouseMoved events.
+    private func schedulePausedCollapse(expanded: Bool, playing: Bool) {
+        pausedCollapseWork?.cancel()
+        pausedCollapseWork = nil
+        guard expanded, !playing else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pausedCollapseWork = nil
+            guard self.model.compactExpanded, !self.player.playing else { return }
+            withAnimation(.spring(response: 0.24, dampingFraction: 0.95)) {
+                self.model.compactExpanded = false
+            }
+        }
+        pausedCollapseWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.pausedCollapseDelay, execute: work)
     }
     // Screen rects of the black shape when compact and when expanded.
     private var compactRect: NSRect {
@@ -526,6 +555,8 @@ final class NowPlayingCompact {
                 withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) { self?.model.compactShown = true }
             }
         } else if !shown {
+            pausedCollapseWork?.cancel()
+            pausedCollapseWork = nil
             withAnimation(.spring(response: 0.3, dampingFraction: 1)) { model.compactShown = false; model.compactExpanded = false }
             let work = DispatchWorkItem { [weak self] in self?.panel.orderOut(nil) }
             hideWork = work
