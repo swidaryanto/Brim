@@ -18,6 +18,7 @@ enum BrimFeatures {
     static let hideFromCaptureKey = "stealthHideFromCapture"
     static let hideWhileSharedKey = "stealthHideWhileShared"
     static let hideMenuBarWhileSharedKey = "stealthHideMenuBarWhileShared"
+    static let compactMusicKey = "compactMusicIsland"
 
     static func enabled(_ module: Module) -> Bool {
         if UserDefaults.standard.object(forKey: modulePrefix + module.rawValue) == nil { return true }
@@ -50,6 +51,14 @@ enum BrimFeatures {
         set {
             UserDefaults.standard.set(newValue, forKey: hideMenuBarWhileSharedKey)
             NotificationCenter.default.post(name: .brimCaptureStealthChanged, object: nil)
+        }
+    }
+
+    static var showCompactMusic: Bool {
+        get { UserDefaults.standard.object(forKey: compactMusicKey) as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: compactMusicKey)
+            NotificationCenter.default.post(name: .brimModulesChanged, object: nil)
         }
     }
 

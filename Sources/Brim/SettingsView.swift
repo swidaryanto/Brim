@@ -7,6 +7,7 @@ protocol BrimSettingsDelegate: AnyObject {
     func setUsageAlerts(_ on: Bool)
     func setIslandStyle(_ island: Bool)
     func setLyrics(_ on: Bool)
+    func setCompactMusic(_ on: Bool)
     func setHideFromCapture(_ on: Bool)
     func setHideWhileShared(_ on: Bool)
     func setHideMenuBarWhileShared(_ on: Bool)
@@ -24,6 +25,7 @@ protocol BrimSettingsDelegate: AnyObject {
     var usageAlerts: Bool { get }
     var islandStyle: Bool { get }
     var showLyrics: Bool { get }
+    var showCompactMusic: Bool { get }
     var hideFromCapture: Bool { get }
     var hideWhileShared: Bool { get }
     var hideMenuBarWhileShared: Bool { get }
@@ -46,6 +48,7 @@ final class PanelSettingsStore: ObservableObject {
     @Published var usageAlerts = true
     @Published var islandStyle = false
     @Published var lyrics = true
+    @Published var compactMusic = true
     @Published var hideFromCapture = true
     @Published var hideWhileShared = true
     @Published var hideMenuBarWhileShared = true
@@ -74,6 +77,7 @@ final class PanelSettingsStore: ObservableObject {
         usageAlerts = delegate.usageAlerts
         islandStyle = delegate.islandStyle
         lyrics = delegate.showLyrics
+        compactMusic = delegate.showCompactMusic
         hideFromCapture = delegate.hideFromCapture
         hideWhileShared = delegate.hideWhileShared
         hideMenuBarWhileShared = delegate.hideMenuBarWhileShared
@@ -97,6 +101,7 @@ final class PanelSettingsStore: ObservableObject {
     func applyUsageAlerts(_ on: Bool) { apply { delegate?.setUsageAlerts(on) } }
     func applyIslandStyle(_ island: Bool) { apply { delegate?.setIslandStyle(island) } }
     func applyLyrics(_ on: Bool) { apply { delegate?.setLyrics(on) } }
+    func applyCompactMusic(_ on: Bool) { apply { delegate?.setCompactMusic(on) } }
     func applyHideFromCapture(_ on: Bool) { apply { delegate?.setHideFromCapture(on) } }
     func applyHideWhileShared(_ on: Bool) { apply { delegate?.setHideWhileShared(on) } }
     func applyHideMenuBarWhileShared(_ on: Bool) { apply { delegate?.setHideMenuBarWhileShared(on) } }
@@ -227,6 +232,8 @@ struct PanelSettingsView: View {
             group("Appearance") {
                 miniSegment(selection: $store.islandStyle, options: [("Notch", false), ("Island", true)],
                             action: { store.applyIslandStyle($0) })
+                divider()
+                rowToggle("Show music & video island", $store.compactMusic) { store.applyCompactMusic($0) }
                 divider()
                 rowToggle("Lyrics in music strip", $store.lyrics) { store.applyLyrics($0) }
             }

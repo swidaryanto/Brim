@@ -1116,6 +1116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             forName: .brimFocusRequest, object: nil, queue: .main
         ) { [weak self] _ in
             NSApp.activate(ignoringOtherApps: true)
+            self?.restoreTouchBarIfNeeded()
             self?.showPanel()
         }
         NotificationCenter.default.addObserver(self, selector: #selector(modulesDidChange), name: .brimModulesChanged, object: nil)
@@ -1226,7 +1227,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         loadCachedCodex()
         NotificationCenter.default.addObserver(self, selector: #selector(screenChanged), name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self?.refresh() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                self?.restoreTouchBarIfNeeded()
+                self?.refresh()
+            }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.sessionDidBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.restoreTouchBarIfNeeded() }
+        }
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.restoreTouchBarIfNeeded() }
         }
         refresh()
         if !Self.launchesIslandTest {
@@ -1327,6 +1337,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         usageBar.simple = display == "touchBarSimple"
         if showInTouchBar { usageBar.show() } else { usageBar.hide() }
         updateMenuBar()
+    }
+    private func restoreTouchBarIfNeeded() {
+        guard showInTouchBar else { return }
+        usageBar.ensurePresented()
     }
     private func setDisplay(_ value: String) {
         UserDefaults.standard.set(value, forKey: Self.displayKey)
@@ -1576,7 +1590,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private func updateCompact() {
         // While the hover player is open it stays, even when the music
         // pauses or the track changes; it hides once the pointer leaves.
-        let musicWanted = BrimFeatures.enabled(.music) && (player.playing || model.compactExpanded)
+        let musicWanted = BrimFeatures.enabled(.music) && BrimFeatures.showCompactMusic && (player.playing || model.compactExpanded)
         let claudeWanted = BrimFeatures.enabled(.systemMoments) && model.claudeBack != nil
         let sharing = BrimFeatures.hideWhileShared && CaptureStealth.shared.screenIsShared
         let wanted = (musicWanted || claudeWanted) && !sharing && !island.isShowing && !voiceTyping.active && !(panel.isVisible && model.expanded)
@@ -2267,6 +2281,7 @@ extension AppDelegate: BrimSettingsDelegate {
     func setUsageAlerts(_ on: Bool) { setUsageAlertsEnabled(on) }
     func setIslandStyle(_ island: Bool) { applyIslandStyle(island) }
     func setLyrics(_ on: Bool) { setLyricsEnabled(on) }
+    func setCompactMusic(_ on: Bool) { BrimFeatures.showCompactMusic = on }
     func setHideFromCapture(_ on: Bool) { BrimFeatures.hideFromCapture = on }
     func setHideWhileShared(_ on: Bool) { BrimFeatures.hideWhileShared = on }
     func setHideMenuBarWhileShared(_ on: Bool) { BrimFeatures.hideMenuBarWhileShared = on }
@@ -2287,6 +2302,7 @@ extension AppDelegate: BrimSettingsDelegate {
     var usageAlerts: Bool { alertsEnabled }
     var islandStyle: Bool { model.islandStyle }
     var showLyrics: Bool { Lyrics.enabled }
+    var showCompactMusic: Bool { BrimFeatures.showCompactMusic }
     var hideFromCapture: Bool { BrimFeatures.hideFromCapture }
     var hideWhileShared: Bool { BrimFeatures.hideWhileShared }
     var hideMenuBarWhileShared: Bool { BrimFeatures.hideMenuBarWhileShared }

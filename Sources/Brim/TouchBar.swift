@@ -1029,6 +1029,12 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         isShown = true
         resumeControls()
     }
+    // Re-presents the modal Touch Bar after sleep/wake, unlock, or re-opening
+    // Brim, unless the user explicitly handed it back to the front app.
+    func ensurePresented() {
+        guard isShown, !minimized, PrivateTouchBar.isAvailable else { return }
+        show()
+    }
     private func resumeControls() {
         minimized = false
         lastMinute = nil

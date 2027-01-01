@@ -30,6 +30,8 @@ print("Passed: minutes and seconds keep a two-digit seconds field")
 assert(timeText(3599) == "59:59")
 assert(timeText(3600) == "60:00")
 assert(timeText(5400) == "90:00")
+assert(timeText(103 * 60 + 12) == "103:12")
+assert(timeText(1000 * 60) == "1000:00")
 print("Passed: an hour or more keeps counting minutes")
 
 let duration = 185.0

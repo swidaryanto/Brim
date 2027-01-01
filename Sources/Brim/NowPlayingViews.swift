@@ -147,6 +147,15 @@ private struct PlaybackSchedule: TimelineSchedule {
     }
 }
 
+// Enough room for the track's full minute count (including 3–4 digits)
+// so elapsed and remaining labels never wrap or jitter the seek bar.
+private func timeLabelWidth(for duration: Double, signed: Bool) -> CGFloat {
+    let minutes = max(0, Int((duration / 60).rounded(.down)))
+    let minDigits = max(2, String(minutes).count)
+    let base: CGFloat = minDigits <= 2 ? 30 : CGFloat(30 + (minDigits - 2) * 8)
+    return signed ? base + 5 : base
+}
+
 // Now Playing tab, two rows: art, title and artist with the controls on
 // the right; then progress with times.
 struct MusicPlayerView: View {
@@ -172,9 +181,13 @@ struct MusicPlayerView: View {
                     TimelineView(PlaybackSchedule(interval: 0.5, running: visible && player.playing)) { context in
                         let elapsed = player.elapsed(at: context.date)
                         HStack(spacing: 10) {
-                            Text(timeText(elapsed)).frame(width: 30, alignment: .leading)
+                            Text(timeText(elapsed))
+                                .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                                .frame(minWidth: timeLabelWidth(for: player.duration, signed: false), alignment: .leading)
                             SeekBar(progress: elapsed / player.duration) { player.seek(to: $0 * player.duration) }
-                            Text("-" + timeText(max(player.duration - elapsed, 0))).frame(width: 34, alignment: .trailing)
+                            Text("-" + timeText(max(player.duration - elapsed, 0)))
+                                .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                                .frame(minWidth: timeLabelWidth(for: player.duration, signed: true), alignment: .trailing)
                         }.font(.system(size: 10)).monospacedDigit().foregroundStyle(.secondary)
                     }
                 }
@@ -378,9 +391,13 @@ struct CompactNowPlayingView: View {
                 TimelineView(PlaybackSchedule(interval: 0.5, running: visible && player.playing)) { context in
                     let elapsed = player.elapsed(at: context.date)
                     HStack(spacing: 8) {
-                        Text(timeText(elapsed)).frame(width: 30, alignment: .leading)
+                        Text(timeText(elapsed))
+                            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                            .frame(minWidth: timeLabelWidth(for: player.duration, signed: false), alignment: .leading)
                         SeekBar(progress: elapsed / player.duration) { player.seek(to: $0 * player.duration) }
-                        Text("-" + timeText(max(player.duration - elapsed, 0))).frame(width: 34, alignment: .trailing)
+                        Text("-" + timeText(max(player.duration - elapsed, 0)))
+                            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                            .frame(minWidth: timeLabelWidth(for: player.duration, signed: true), alignment: .trailing)
                     }.font(.system(size: 10)).monospacedDigit().foregroundStyle(.white.opacity(0.6))
                 }
             }
