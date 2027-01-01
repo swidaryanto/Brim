@@ -1,0 +1,26 @@
+AGENTS.md
+  h_a1b44e13987d4b 126-128
+Sources/Brim/BrimFeatures.swift
+  h_a1b44e13987d4b 21,57-64
+Sources/Brim/NowPlayingViews.swift
+  h_a1b44e13987d4b 150-158,184-186,188-190,394-396,398-400
+Sources/Brim/SettingsView.swift
+  h_a1b44e13987d4b 10,28,51,80,104,236-237
+Sources/Brim/TouchBar.swift
+  h_a1b44e13987d4b 1032-1037
+Sources/Brim/main.swift
+  h_a1b44e13987d4b 1119,1230-1239,1341-1344,1593,2284,2305
+scripts/test-time.sh
+  h_a1b44e13987d4b 33-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b24682915e60c3c2f15854f05b8b5b7fb62f7ea7",
+  "prompts": {},
+  "humans": {
+    "h_a1b44e13987d4b": {
+      "author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
