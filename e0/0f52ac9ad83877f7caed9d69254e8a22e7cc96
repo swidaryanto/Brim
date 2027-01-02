@@ -1,0 +1,19 @@
+AGENTS.md
+  s_1c8f2cd7b8c95f::t_c6188f993f9a71 111-114,126-129,134-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e00f52ac9ad83877f7caed9d69254e8a22e7cc96",
+  "prompts": {},
+  "sessions": {
+    "s_1c8f2cd7b8c95f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2ba8a-1834-72c0-a22b-d990839ddc8b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "septianwidar <53956727+swidaryanto@users.noreply.github.com>"
+    }
+  }
+}
