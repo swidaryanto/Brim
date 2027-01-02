@@ -294,26 +294,297 @@ private func resetLabel(_ reset: Date?, now: Date) -> String {
     } ?? ""
 }
 
+// Pre-rendered @2x sprite frames for idle 100% Touch Bar logos.
+struct IdleSprite {
+    let frames: [CGImage]
+    let duration: CFTimeInterval
+    let size: NSSize
+
+    private static func render(size: NSSize, scale: CGFloat = 2, _ draw: (CGContext) -> Void) -> CGImage? {
+        let w = max(1, Int((size.width * scale).rounded()))
+        let h = max(1, Int((size.height * scale).rounded()))
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        // Match AppKit flipped (y-down) coordinates.
+        ctx.translateBy(x: 0, y: CGFloat(h))
+        ctx.scaleBy(x: scale, y: -scale)
+        draw(ctx)
+        return ctx.makeImage()
+    }
+
+    // 8-frame Claude mascot idle loop: look, blink, arm wave, and leg scuttle in place.
+    static func claude(height: CGFloat) -> IdleSprite {
+        let unit = height / 10
+        let size = NSSize(width: 16 * unit, height: height)
+        let orange = CGColor(red: 0xCB / 255, green: 0x7B / 255, blue: 0x5D / 255, alpha: 1)
+        struct Pose { let leftArmY: Int; let rightArmY: Int; let outerLegH: Int; let innerLegH: Int; let eyeDX: Int; let eyeY: Int; let eyeH: Int }
+        let poses: [Pose] = [
+            .init(leftArmY: 4, rightArmY: 4, outerLegH: 2, innerLegH: 2, eyeDX: 0, eyeY: 2, eyeH: 2),
+            .init(leftArmY: 3, rightArmY: 4, outerLegH: 1, innerLegH: 2, eyeDX: 1, eyeY: 2, eyeH: 2),
+            .init(leftArmY: 4, rightArmY: 4, outerLegH: 2, innerLegH: 2, eyeDX: 0, eyeY: 2, eyeH: 2),
+            .init(leftArmY: 5, rightArmY: 5, outerLegH: 2, innerLegH: 2, eyeDX: 0, eyeY: 3, eyeH: 1),
+            .init(leftArmY: 4, rightArmY: 4, outerLegH: 2, innerLegH: 2, eyeDX: 0, eyeY: 2, eyeH: 2),
+            .init(leftArmY: 4, rightArmY: 3, outerLegH: 2, innerLegH: 1, eyeDX: -1, eyeY: 2, eyeH: 2),
+            .init(leftArmY: 3, rightArmY: 3, outerLegH: 1, innerLegH: 1, eyeDX: 0, eyeY: 2, eyeH: 1),
+            .init(leftArmY: 4, rightArmY: 4, outerLegH: 2, innerLegH: 2, eyeDX: 0, eyeY: 2, eyeH: 2),
+        ]
+        let frames = poses.compactMap { pose in
+            render(size: size) { ctx in
+                ctx.setFillColor(orange)
+                let body: [(Int, Int, Int, Int)] = [
+                    (2, 0, 12, 8),
+                    (0, pose.leftArmY, 2, 2), (14, pose.rightArmY, 2, 2),
+                    (3, 8, 1, pose.outerLegH), (5, 8, 1, pose.innerLegH),
+                    (10, 8, 1, pose.innerLegH), (12, 8, 1, pose.outerLegH),
+                ]
+                for r in body {
+                    ctx.fill(CGRect(x: CGFloat(r.0) * unit, y: CGFloat(r.1) * unit,
+                                    width: CGFloat(r.2) * unit, height: CGFloat(r.3) * unit))
+                }
+                ctx.setBlendMode(.clear)
+                for ex in [4 + pose.eyeDX, 11 + pose.eyeDX] {
+                    ctx.fill(CGRect(x: CGFloat(ex) * unit, y: CGFloat(pose.eyeY) * unit,
+                                    width: unit, height: CGFloat(pose.eyeH) * unit))
+                }
+            }
+        }
+        return IdleSprite(frames: frames, duration: 2.0, size: size)
+    }
+
+    // 8-frame Grok Bot head-turn + blink inside the rounded square.
+    static func grok(size: CGFloat) -> IdleSprite {
+        let box = NSSize(width: size, height: size)
+        let turns: [(dx: CGFloat, blink: Bool)] = [
+            (0, false), (0.055, false), (0.085, false), (0.035, true),
+            (0, false), (-0.055, false), (-0.085, false), (-0.035, false),
+        ]
+        let colors = [CGColor(gray: 0.97, alpha: 1), CGColor(gray: 0.86, alpha: 1), CGColor(gray: 0.55, alpha: 1)] as CFArray
+        let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.45, 1])
+        let eyes: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [(0.48, 0.56, 0.31, 0.125), (0.73, 0.43, 0.25, 0.115)]
+        let frames = turns.compactMap { step in
+            render(size: box) { ctx in
+                let square = CGRect(origin: .zero, size: box)
+                ctx.addPath(CGPath(roundedRect: square, cornerWidth: size * 0.22, cornerHeight: size * 0.22, transform: nil))
+                ctx.clip()
+                ctx.setFillColor(CGColor(gray: 0.14, alpha: 1))
+                ctx.fill(square)
+                let radius = size * 0.571
+                let ballX = size * (0.424 + step.dx * 0.45)
+                let ball = CGRect(x: ballX - radius, y: size * 0.744 - radius, width: radius * 2, height: radius * 2)
+                ctx.saveGState()
+                ctx.addEllipse(in: ball)
+                ctx.clip()
+                if let gradient {
+                    let center = CGPoint(x: size * (0.55 + step.dx * 0.6), y: size * 0.42)
+                    ctx.drawRadialGradient(gradient, startCenter: center, startRadius: 0,
+                                           endCenter: center, endRadius: size * 0.75, options: [.drawsAfterEndLocation])
+                }
+                ctx.restoreGState()
+                ctx.setFillColor(CGColor(gray: 0.08, alpha: 1))
+                for eye in eyes {
+                    let length = eye.2 * size
+                    let width = (step.blink ? 0.04 : eye.3) * size
+                    var transform = CGAffineTransform(translationX: (eye.0 + step.dx) * size, y: eye.1 * size)
+                        .rotated(by: 56 * .pi / 180)
+                    ctx.addPath(CGPath(roundedRect: CGRect(x: -length / 2, y: -width / 2, width: length, height: width),
+                                       cornerWidth: width / 2, cornerHeight: width / 2, transform: &transform))
+                }
+                ctx.fillPath()
+            }
+        }
+        return IdleSprite(frames: frames, duration: 2.2, size: box)
+    }
+
+    // 12-frame Gemini Neon pre-launch: idle, ignition rumble with exhaust plume, lift-off, hover, settle.
+    static func geminiLaunch(logo: NSImage) -> IdleSprite {
+        let icon = logo.size
+        let canvas = NSSize(width: max(20, icon.width + 4), height: 26)
+        guard let source = logo.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            return IdleSprite(frames: [], duration: 2.2, size: canvas)
+        }
+        struct Frame { let dx: CGFloat; let dy: CGFloat; let flame: CGFloat; let flicker: CGFloat; let smoke: CGFloat }
+        let timeline: [Frame] = [
+            .init(dx: 0,    dy:  1.5, flame: 0.0, flicker: 0.0, smoke: 0.0),
+            .init(dx: 0,    dy:  1.5, flame: 0.0, flicker: 0.0, smoke: 0.0),
+            .init(dx: -0.6, dy:  1.8, flame: 0.4, flicker: 0.8, smoke: 0.2),
+            .init(dx:  0.6, dy:  1.9, flame: 0.65, flicker: 1.0, smoke: 0.35),
+            .init(dx: -0.7, dy:  2.0, flame: 0.85, flicker: 0.9, smoke: 0.5),
+            .init(dx:  0.5, dy:  1.9, flame: 1.0, flicker: 1.0, smoke: 0.6),
+            .init(dx: 0,    dy: -0.5, flame: 1.15, flicker: 1.0, smoke: 0.75),
+            .init(dx: 0,    dy: -3.2, flame: 0.95, flicker: 0.9, smoke: 0.85),
+            .init(dx: 0,    dy: -4.2, flame: 0.55, flicker: 0.7, smoke: 0.65),
+            .init(dx: 0,    dy: -3.0, flame: 0.25, flicker: 0.4, smoke: 0.35),
+            .init(dx: 0,    dy: -0.8, flame: 0.0, flicker: 0.0, smoke: 0.15),
+            .init(dx: 0,    dy:  1.0, flame: 0.0, flicker: 0.0, smoke: 0.0),
+        ]
+        let frames = timeline.compactMap { step in
+            render(size: canvas) { ctx in
+                let cx = canvas.width / 2 + step.dx
+                let cy = canvas.height / 2 + step.dy
+                let bottomY = cy + icon.height * 0.32
+                // Soft exhaust smoke puffs underneath during ignition/liftoff.
+                if step.smoke > 0 {
+                    ctx.setFillColor(CGColor(gray: 0.95, alpha: step.smoke * 0.32))
+                    let spread = 2.6 + step.smoke * 2.4
+                    for sx in [-spread, 0, spread] {
+                        let r = (1.3 + step.smoke * 1.1) * (sx == 0 ? 1.15 : 0.85)
+                        let py = bottomY + 3.2 + (sx == 0 ? 1.0 : 0.2)
+                        ctx.fillEllipse(in: CGRect(x: cx + sx - r, y: py - r, width: r * 2, height: r * 2))
+                    }
+                }
+                // Two-tone thruster flame right under the chevron arch.
+                if step.flame > 0 {
+                    let fh = 2.2 + step.flame * 4.4
+                    let fw = 2.1 + step.flame * 1.4
+                    let outer = CGMutablePath()
+                    outer.move(to: CGPoint(x: cx - fw, y: bottomY))
+                    outer.addLine(to: CGPoint(x: cx + fw, y: bottomY))
+                    outer.addLine(to: CGPoint(x: cx + (step.dx * 0.4), y: bottomY + fh))
+                    outer.closeSubpath()
+                    ctx.setFillColor(CGColor(red: 1.0, green: 0.48, blue: 0.15, alpha: 0.92 * step.flicker))
+                    ctx.addPath(outer)
+                    ctx.fillPath()
+                    let inner = CGMutablePath()
+                    inner.move(to: CGPoint(x: cx - fw * 0.48, y: bottomY))
+                    inner.addLine(to: CGPoint(x: cx + fw * 0.48, y: bottomY))
+                    inner.addLine(to: CGPoint(x: cx, y: bottomY + fh * 0.62))
+                    inner.closeSubpath()
+                    ctx.setFillColor(CGColor(red: 1.0, green: 0.93, blue: 0.55, alpha: step.flicker))
+                    ctx.addPath(inner)
+                    ctx.fillPath()
+                }
+                // Draw Gemini Neon upright (flip back inside y-down context).
+                ctx.saveGState()
+                ctx.translateBy(x: cx, y: cy)
+                ctx.scaleBy(x: 1, y: -1)
+                ctx.draw(source, in: CGRect(x: -icon.width / 2, y: -icon.height / 2, width: icon.width, height: icon.height))
+                ctx.restoreGState()
+            }
+        }
+        return IdleSprite(frames: frames, duration: 2.2, size: canvas)
+    }
+
+    // 36-frame Codex NFS-style wheel spin-up: slow start, hard rev-up, blazing blur peak, smooth coast down.
+    // Step deltas sum to exactly 540° (9 × 60° symmetry steps) for a seamless loop.
+    static func codexFlashSpin(logo: NSImage) -> IdleSprite {
+        let icon = logo.size
+        let canvas = NSSize(width: max(20, icon.width + 4), height: max(20, icon.height + 4))
+        guard let source = logo.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            return IdleSprite(frames: [], duration: 1.6, size: canvas)
+        }
+        let steps: [CGFloat] = [
+            2, 3, 4, 6, 8, 11,
+            15, 20, 25, 31, 37,
+            43, 49, 54, 58, 60, 60, 60, 58, 54, 49, 43,
+            37, 30, 24, 18, 13, 9, 6, 4,
+            2, 2, 2, 1, 1, 1,
+        ]
+        // Exact sum = 900° (15 × 60° symmetry steps) for a seamless loop.
+        var angleDeg: CGFloat = 0
+        let frames = steps.compactMap { speed in
+            let current = angleDeg
+            angleDeg += speed
+            // True rotational motion blur: smear actual rotated copies of the Codex knot across the frame shutter arc.
+            // At slow speeds (2–6°), it stays razor sharp. At peak (60°), the 6-fold petals naturally fuse into a smooth white spinning ring.
+            let arcDeg = max(0, speed - 2) * 1.05
+            let samples = max(1, Int(ceil(arcDeg / 2.2)))
+            return render(size: canvas) { ctx in
+                let center = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
+                ctx.translateBy(x: center.x, y: center.y)
+                ctx.scaleBy(x: 1, y: -1)
+                let rect = CGRect(x: -icon.width / 2, y: -icon.height / 2, width: icon.width, height: icon.height)
+                if samples == 1 {
+                    ctx.saveGState()
+                    ctx.rotate(by: -(current * .pi / 180))
+                    ctx.draw(source, in: rect)
+                    ctx.restoreGState()
+                    return
+                }
+                // Composite sub-samples into an additive-like bright wheel using screen blending above low alpha.
+                let baseAlpha = min(1.0, 2.2 / CGFloat(samples))
+                for i in 0..<samples {
+                    let t = CGFloat(i) / CGFloat(samples - 1) // 0 = trailing tail, 1 = leading edge
+                    let sampleDeg = current - arcDeg * (1 - t)
+                    let weight = 0.55 + 0.45 * t
+                    ctx.saveGState()
+                    ctx.setAlpha(baseAlpha * weight)
+                    ctx.rotate(by: -(sampleDeg * .pi / 180))
+                    ctx.draw(source, in: rect)
+                    ctx.restoreGState()
+                }
+            }
+        }
+        return IdleSprite(frames: frames, duration: 1.6, size: canvas)
+    }
+}
+
 final class UsageButton: NSButton {
     let dots = UsageDotMeter(trackAlpha: 0.22)
+    private let idleLogo = CALayer()
+    private let floatPhase: CFTimeInterval
     private var inset: CGFloat = 0
+    private var isIdle = false
+    private var idleSprite: IdleSprite?
+    var presented = false { didSet { updateIdleMotion() } }
 
-    init() {
+    init(floatPhase: CFTimeInterval = 0) {
+        self.floatPhase = floatPhase
         super.init(frame: .zero)
         title = ""
         isBordered = false
         imagePosition = .imageOnly
         imageScaling = .scaleNone
+        wantsLayer = true
+        idleLogo.opacity = 0.78
+        idleLogo.contentsGravity = .resizeAspect
+        idleLogo.contentsScale = 2
+        idleLogo.isHidden = true
+        layer?.addSublayer(idleLogo)
         addSubview(dots)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(updateIdleMotion),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        if let scale = window?.backingScaleFactor { idleLogo.contentsScale = scale }
+    }
+
     override func layout() {
         super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        idleLogo.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        CATransaction.commit()
         guard !dots.isHidden, let image else { return }
         dots.frame = NSRect(x: bounds.midX - image.size.width / 2 + inset,
                             y: bounds.midY + (isFlipped ? 7 : -10),
                             width: image.size.width - inset, height: 3)
+    }
+
+    @objc private func updateIdleMotion() {
+        let key = "idleFrames"
+        guard isIdle, presented, let sprite = idleSprite, sprite.frames.count > 1,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            idleLogo.removeAnimation(forKey: key)
+            if let first = idleSprite?.frames.first {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                idleLogo.contents = first
+                CATransaction.commit()
+            }
+            return
+        }
+        guard idleLogo.animation(forKey: key) == nil else { return }
+        let anim = CAKeyframeAnimation(keyPath: "contents")
+        anim.values = sprite.frames
+        anim.duration = sprite.duration
+        anim.calculationMode = .discrete
+        anim.repeatCount = .infinity
+        if floatPhase != 0 { anim.beginTime = CACurrentMediaTime() - floatPhase }
+        idleLogo.add(anim, forKey: key)
     }
 
     // Each button owns one provider, with a fixed logo and accent per layout.
@@ -327,10 +598,12 @@ final class UsageButton: NSButton {
     }
     private var displayed: Display?
 
-    func configure(logo: @autoclosure () -> NSImage, window: QuotaWindow?, accent: NSColor, stale: Bool,
+    func configure(logo: @autoclosure () -> NSImage, idleFrames: @autoclosure () -> IdleSprite? = nil,
+                   window: QuotaWindow?, accent: NSColor, stale: Bool,
                    simple: Bool, showDots: Bool = true, animated: Bool, now: Date = Date()) {
-        let label = simple ? "" : resetLabel(window?.reset, now: now)
-        let drawDots = showDots && !simple
+        let idle = (window?.remaining ?? -1) >= 100 && !stale
+        let label = (simple || idle) ? "" : resetLabel(window?.reset, now: now)
+        let drawDots = showDots && !simple && !idle
         let next = Display(remaining: window?.remaining, reset: window?.reset, label: label,
                            stale: stale, simple: simple, showDots: drawDots)
         guard next != displayed else { return }
@@ -338,6 +611,27 @@ final class UsageButton: NSButton {
         let logo = logo()
         let wasHidden = dots.isHidden
         dots.isHidden = !drawDots
+        isIdle = idle
+        if idle {
+            let sprite = idleFrames()
+            idleSprite = sprite
+            // Blank image reserves the compact slot width while the sprite layer animates.
+            image = NSImage(size: NSSize(width: max(20, logo.size.width), height: 30))
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            idleLogo.removeAnimation(forKey: "idleFrames")
+            idleLogo.contents = sprite?.frames.first ?? logo
+            idleLogo.bounds = CGRect(origin: .zero, size: sprite?.size ?? logo.size)
+            idleLogo.position = CGPoint(x: bounds.midX, y: bounds.midY)
+            idleLogo.isHidden = false
+            CATransaction.commit()
+            needsLayout = true
+            updateIdleMotion()
+            return
+        }
+        idleSprite = nil
+        idleLogo.isHidden = true
+        updateIdleMotion()
         if simple {
             image = compactChipImage(logo: logo, window: window, stale: stale)
             return
@@ -897,10 +1191,11 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     private let open: () -> Void
     private let bar = NSTouchBar()
     private var tray: NSCustomTouchBarItem?
-    private let claudeButton = UsageButton()
-    private let grokButton = UsageButton()
-    private let neonButton = UsageButton()
-    private let codexButton = UsageButton()
+    private let claudeButton = UsageButton(floatPhase: 0)
+    private let grokButton = UsageButton(floatPhase: 0.6)
+    private let neonButton = UsageButton(floatPhase: 1.2)
+    private let codexButton = UsageButton(floatPhase: 1.8)
+    private var usageButtons: [UsageButton] { [claudeButton, grokButton, neonButton, codexButton] }
     private let dateTime = TouchBarClock()
     private let battery = BatteryButton()
     private let batteryMenu = BatteryMenu()
@@ -912,7 +1207,13 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     private let playPause = PlayPauseView()
     private var clock: Timer?
     private(set) var isShown = false
-    private var minimized = false { didSet { battery.presented = isShown && !minimized } }
+    private var minimized = false {
+        didSet {
+            let visible = isShown && !minimized
+            battery.presented = visible
+            for button in usageButtons { button.presented = visible }
+        }
+    }
     private var last: (claude: QuotaWindow?, claudeStale: Bool, grok: QuotaWindow?, grokStale: Bool, gemini: QuotaWindow?, geminiStale: Bool, codex: QuotaWindow?, codexStale: Bool) = (nil, true, nil, true, nil, true, nil, true)
 
     init(open: @escaping () -> Void) {
@@ -972,22 +1273,37 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
         last = (claude, claudeStale, grok, grokStale, gemini, geminiStale, codex, codexStale)
         redrawChips()
     }
+    private var spriteCache: [String: IdleSprite] = [:]
+    private func cachedSprite(_ key: String, build: () -> IdleSprite) -> IdleSprite {
+        if let existing = spriteCache[key] { return existing }
+        let built = build()
+        spriteCache[key] = built
+        return built
+    }
     private func redrawChips() {
         let animate = isShown && !minimized
         let iconSize: CGFloat = simple ? 15 : 14
-        claudeButton.configure(logo: claudeMascotImage(height: simple ? 13 : 12), window: last.claude,
-                               accent: Self.claudeOrange, stale: last.claudeStale, simple: simple, showDots: showDots, animated: animate)
+        let claudeHeight: CGFloat = simple ? 13 : 12
+        let neonLogo = antigravityImage(size: iconSize, color: true)
+        let codexLogo = codexMarkImage(size: iconSize, tint: .white)
+        let mode = simple ? "simple" : "std"
+        claudeButton.configure(logo: claudeMascotImage(height: claudeHeight),
+                               idleFrames: self.cachedSprite("claude-\(mode)") { IdleSprite.claude(height: claudeHeight) },
+                               window: last.claude, accent: Self.claudeOrange, stale: last.claudeStale, simple: simple, showDots: showDots, animated: animate)
         claudeButton.setAccessibilityLabel(last.claude.map { "Claude, \($0.remaining) percent left in 5 hours" } ?? "Claude usage")
-        grokButton.configure(logo: grokAppIconImage(size: iconSize), window: last.grok,
-                               accent: Self.grokGreen, stale: last.grokStale, simple: simple, showDots: showDots, animated: animate)
+        grokButton.configure(logo: grokAppIconImage(size: iconSize),
+                             idleFrames: self.cachedSprite("grok-\(mode)") { IdleSprite.grok(size: iconSize) },
+                             window: last.grok, accent: Self.grokGreen, stale: last.grokStale, simple: simple, showDots: showDots, animated: animate)
         grokButton.setAccessibilityLabel(last.grok.map { "Grok Bot, \($0.remaining) percent left this week" } ?? "Grok Bot usage unavailable")
         neonButton.isHidden = last.gemini == nil
-        neonButton.configure(logo: antigravityImage(size: iconSize, color: true), window: last.gemini,
-                               accent: Self.neonBlue, stale: last.geminiStale, simple: simple, showDots: showDots, animated: animate)
+        neonButton.configure(logo: neonLogo,
+                             idleFrames: self.cachedSprite("neon-\(mode)") { IdleSprite.geminiLaunch(logo: neonLogo) },
+                             window: last.gemini, accent: Self.neonBlue, stale: last.geminiStale, simple: simple, showDots: showDots, animated: animate)
         neonButton.setAccessibilityLabel(last.gemini.map { "Neon, \($0.remaining) percent left" } ?? "Neon usage")
         codexButton.isHidden = last.codex == nil
-        codexButton.configure(logo: codexMarkImage(size: iconSize, tint: .white), window: last.codex,
-                               accent: touchBarInk, stale: last.codexStale, simple: simple, showDots: showDots, animated: animate)
+        codexButton.configure(logo: codexLogo,
+                              idleFrames: self.cachedSprite("codex-\(mode)") { IdleSprite.codexFlashSpin(logo: codexLogo) },
+                              window: last.codex, accent: touchBarInk, stale: last.codexStale, simple: simple, showDots: showDots, animated: animate)
         codexButton.setAccessibilityLabel(last.codex.map { "Codex, \($0.remaining) percent left" } ?? "Codex usage")
     }
     // Meters and what is playing, every 5 seconds while shown.
@@ -1051,6 +1367,7 @@ final class UsageTouchBar: NSObject, NSTouchBarDelegate {
     func hide() {
         guard isShown else { return }
         battery.presented = false
+        for button in usageButtons { button.presented = false }
         batteryMenu.dismiss()
         clock?.invalidate()
         PrivateTouchBar.call("dismissSystemModalTouchBar:", bar)

@@ -190,5 +190,50 @@ for mode in [NSAppearance.Name.aqua, .darkAqua, .aqua] {
         print("Passed: percentage, reset and compact dash", mode.rawValue)
     }
 }
+let idleButton = UsageButton(floatPhase: 0.6)
+idleButton.presented = true
+var idleLoads = 0
+func makeIdleLogo() -> NSImage { idleLoads += 1; return logo }
+let claudeSprite = IdleSprite.claude(height: 12)
+let grokSprite = IdleSprite.grok(size: 14)
+let drawnLogo = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
+    NSColor.white.setFill(); NSBezierPath(ovalIn: rect).fill(); return true
+}
+let neonSprite = IdleSprite.geminiLaunch(logo: drawnLogo)
+let codexSprite = IdleSprite.codexFlashSpin(logo: drawnLogo)
+assert(claudeSprite.frames.count == 8 && grokSprite.frames.count == 8)
+assert(neonSprite.frames.count == 12 && codexSprite.frames.count == 36)
+let full = QuotaWindow(seconds: 18000, used: 0, reset: midnight.addingTimeInterval(3600))
+idleButton.configure(logo: makeIdleLogo(), idleFrames: claudeSprite, window: full, accent: .white, stale: false, simple: false, showDots: true, animated: true, now: before)
+let idleChip = idleButton.image!
+assert(idleButton.dots.isHidden && idleChip.size == NSSize(width: 20, height: 30))
+let idleLayer = idleButton.layer!.sublayers!.first { $0.contents != nil }!
+assert(!idleLayer.isHidden && abs(idleLayer.opacity - 0.78) < 0.01)
+let spriteAnim = idleLayer.animation(forKey: "idleFrames") as? CAKeyframeAnimation
+if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+    assert(spriteAnim != nil && spriteAnim!.keyPath == "contents")
+    assert(spriteAnim!.calculationMode == .discrete && spriteAnim!.values?.count == 8)
+    assert(spriteAnim!.duration == claudeSprite.duration && spriteAnim!.repeatCount == .infinity)
+} else {
+    assert(spriteAnim == nil)
+}
+idleButton.configure(logo: makeIdleLogo(), idleFrames: claudeSprite, window: full, accent: .white, stale: false, simple: false, showDots: true, animated: true, now: midnight)
+assert(idleLoads == 1 && idleButton.image === idleChip, "Idle chip should stay cached across minute ticks")
+idleButton.presented = false
+assert(idleLayer.animation(forKey: "idleFrames") == nil, "Idle sprite must stop when Touch Bar is hidden")
+idleButton.presented = true
+idleButton.configure(logo: makeIdleLogo(), idleFrames: claudeSprite, window: full, accent: .white, stale: false, simple: true, showDots: false, animated: true, now: midnight)
+assert(idleButton.dots.isHidden && idleButton.image!.size == NSSize(width: 20, height: 30), "Idle chip should also collapse in Simple mode")
+idleButton.configure(logo: makeIdleLogo(), idleFrames: claudeSprite, window: full, accent: .white, stale: false, simple: false, showDots: true, animated: true, now: midnight)
+assert(idleButton.dots.isHidden && idleButton.image!.size == NSSize(width: 20, height: 30))
+idleButton.configure(logo: makeIdleLogo(), idleFrames: claudeSprite, window: quota, accent: .white, stale: false, simple: false, showDots: true, animated: true, now: midnight)
+idleButton.frame.size = idleButton.image!.size
+idleButton.layoutSubtreeIfNeeded()
+assert(idleLayer.isHidden && idleLayer.animation(forKey: "idleFrames") == nil)
+assert(!idleButton.dots.isHidden && idleButton.image!.size.width > 20, "Active chip should expand back")
+assert(idleButton.dots.layer!.sublayers!.allSatisfy { $0.sublayers![0].animation(forKey: "quota") == nil })
+idleButton.configure(logo: makeIdleLogo(), idleFrames: claudeSprite, window: full, accent: .white, stale: true, simple: false, showDots: true, animated: true, now: midnight)
+assert(idleLayer.isHidden && !idleButton.dots.isHidden && idleButton.image!.size.width > 20, "Stale 100% chip should stay expanded")
+print("Passed: idle 100% frame-by-frame sprite collapse, cache, Simple mode, expand without replay and stale preservation")
 SWIFT
 swift "$test_file"
